@@ -754,3 +754,51 @@ que le système eBike enregistre comme puissance. Phase D, à instants appariés
 montre 16-19 W. Quand la chaîne sera retenue par la montre, il faudra décider laquelle des deux le
 champ `power` de notre page doit porter.
 
+## 15. Attribution : le .FIT ne contient aucun capteur du vélo, et un paramètre jamais varié
+
+Reprise après coup d'ordre, parce que j'ai attribué à tort. `fitdevs.py` affichait
+`type=10(RearDrive)` pour une entrée de `device_info` dont le `source_type` vaut **5**, que le profil
+21.171 nomme **`local`** : c'est un capteur **interne à la montre**, et sur une telle entrée
+`device_type` n'est pas un type ANT+. L'étiquette « capteur du vélo » venait de là. L'outil est corrigé
+(énumérations `source_type`/`ant_network`/`sport`/`sub_sport` résolues depuis le profil, entrées
+`local` comptées et non détaillées) : l'erreur est payée, la règle est dans l'outil.
+
+**1. Les seules sources radio de ce `.FIT` sont les nôtres.** `type=11(BicyclePower) id=4660` et
+`type=20(LEV) id=4661`, `product=21553`, `source=antplus`, `réseau=antplus` ; et 12 entrées `local`
+(internes : GPS 3865, cardio 4314, etc.). Aucun émetteur du vélo dans le fichier. L'utilisateur
+confirme depuis la montre : aucun capteur « Rear Drive »/système eBike appairé, seulement notre capteur
+de puissance et notre capteur LEV (nommé « Vélo élec »).
+
+**2. Notre canal LEV est bien enregistré — c'est la première chaîne complète que nous prouvons.** Sur
+les 80 points : `ebike_battery_level = 88` (constant, valeur réelle du vélo) et
+`ebike_travel_range = 4095` = `0xFFF`, le marqueur invalide que nos pages posent quand `rangeKm` est
+absent. Donc appairage, clé de réseau, pages et décodage côté montre fonctionnent — pour le profil que
+l'activité consomme.
+
+**3. Notre canal Bicycle Power n'est jamais utilisé.** `0` point sur 80 à ±2 W des 100 W posés
+(`tools/powerwho.py`) ; la cadence de nos pages valait 0 et celle du fichier va de 0 à 91 ;
+`accumulated_power` avance de exactement la valeur du champ `power` de ce point (l'intégrale que la
+montre fait d'elle-même).
+
+**4. Le paramètre que nous n'avons jamais fait varier : le type d'activité.** Toutes les sorties du
+2026-11-27 (A, C, D, E) sont `sport = cycling`, `sub_sport = e_bike_mountain` (47). Or le profil
+eBike System (LEV) ne contient **ni puissance ni cadence numériques** — seulement « *% Assist = Motor
+power / (Motor Power + User Power)* » (`docs/ant/lev.txt`, lignes 1126-1130). Si une activité e-bike
+l'activité e-bike ne lit pas le capteur de puissance, il n'y a aucun chemin ANT+ pour nos watts dans cette activité.
+
+**5. Ce que ces watts enregistrés ne sont pas.** `tools/powersource.py` : corrélation de `power` avec
+la vitesse 0,05, avec v² 0,06, avec v³ 0,05 — la montre ne déduit pas ça de sa propre vitesse ; et ce
+n'est pas notre 100 W constant. **Origine non identifiée, et je ne l'invente pas.**
+
+### Test suivant : le type d'activité, sans toucher au code
+
+Même sortie, deux activités de 2 min sur l'epix avec la monture actuelle (`TEST_WATTS = 100`) : une en
+**VTT/cyclisme** (pas e-bike), une en **e-bike**. Noter les deux heures de début, copier le journal
+pendant la phase.
+
+| ce que les deux `.FIT` montreraient | ce que ce serait | ce qu'on ferait |
+|---|---|---|
+| l'activité cyclisme enregistre 100 W, l'e-bike non | le type d'activité est la cause : une activité e-bike ne lit pas le capteur de puissance | c'est un choix produit : dire sur quelle activité le pont sert, et porter dans le canal LEV ce que l'activité e-bike consomme (assist %, batterie, autonomie) |
+| ni l'un ni l'autre à 100 W | le capteur de puissance est refusé quelle que soit l'activité | le mode démo vélo hors tension (un seul émetteur) avec les deux changements de code de §14 point 5 |
+| les deux à 100 W | la chaîne marche ; les lectures A/D étaient faussées par l'attribution | la différence edge/montre vient de la grandeur affichée (ce que dit RX1), pas du radio — et c'est §14 point 6 qui devient la question |
+
