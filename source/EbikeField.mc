@@ -10,12 +10,14 @@ class EbikeDataField extends WatchUi.DataField {
     private var _ble as BleManager?;
     private var _demo as DemoManager?;
     private var _fit as EbikeFitContributor?;
+    private var _bridge as AntBridge?;
 
-    public function initialize(model as EbikeData, ble as BleManager?, demo as DemoManager?) {
+    public function initialize(model as EbikeData, ble as BleManager?, demo as DemoManager?, bridge as AntBridge?) {
         DataField.initialize();
         _model = model;
         _ble = ble;
         _demo = demo;
+        _bridge = bridge;
         var fit = new EbikeFitContributor(self);
         _fit = fit;
         //! Wire the FIT contributor into the BLE manager so decoded frames are
@@ -24,6 +26,18 @@ class EbikeDataField extends WatchUi.DataField {
         if (ble != null) {
             ble.setFitContributor(fit);
         }
+    }
+
+    //! The recorder transitions are journaled with both ANT+ channel states on
+    //! one line each: this is the evidence that the channels survive the
+    //! activity itself (the question the bench closed, re-checked per ride).
+    //! Never called per frame - transitions only.
+    private function _recorderEvent(what as String) as Void {
+        var bridge = _bridge;
+        if (bridge == null) {
+            return;
+        }
+        bridge.logSummary(what);
     }
 
     //! Best available rider FTP in watts for the gauge scale: the explicit
@@ -47,6 +61,7 @@ class EbikeDataField extends WatchUi.DataField {
         if (fit != null) {
             fit.onTimerStart();
         }
+        _recorderEvent("REC START");
     }
 
     public function onTimerResume() as Void {
@@ -54,6 +69,7 @@ class EbikeDataField extends WatchUi.DataField {
         if (fit != null) {
             fit.onTimerResume();
         }
+        _recorderEvent("REC RESUME");
     }
 
     public function onTimerPause() as Void {
@@ -61,6 +77,7 @@ class EbikeDataField extends WatchUi.DataField {
         if (fit != null) {
             fit.onTimerPause();
         }
+        _recorderEvent("REC PAUSE");
     }
 
     public function onTimerStop() as Void {
@@ -68,6 +85,7 @@ class EbikeDataField extends WatchUi.DataField {
         if (fit != null) {
             fit.onTimerStop();
         }
+        _recorderEvent("REC STOP");
     }
 
     public function onTimerLap() as Void {
@@ -659,6 +677,7 @@ class EbikeField extends Application.AppBase {
     private var _ble as BleManager? = null;
     private var _demo as DemoManager? = null;
     private var _model as EbikeData? = null;
+    private var _bridge as AntBridge? = null;
 
     public function initialize() {
         AppBase.initialize();
@@ -678,15 +697,36 @@ class EbikeField extends Application.AppBase {
             _demo = null;
             if (ble != null) {
                 ble.startScan();
+                startBridge(model, ble);
             }
         }
     }
 
     public function onStop(state as Dictionary?) as Void {
+        var bridge = _bridge;
+        if (bridge != null) {
+            bridge.logSummary("APP STOP");
+            bridge.stop();
+            _bridge = null;
+        }
         var ble = _ble;
         if (ble != null) {
             ble.stop();
         }
+    }
+
+    //! The bridge starts with the app, before any receiver activity: a
+    //! receiver fixes at activity start what it records, so the identity
+    //! pages must be airborne first (bench ride 2). Real stream only - demo
+    //! mode has no BLE frames to pump it and no real data to re-emit.
+    private function startBridge(model as EbikeData, ble as BleManager) as Void {
+        if (!EbikeConfig.isBridgeEnabled()) {
+            return;
+        }
+        var bridge = new AntBridge(model);
+        _bridge = bridge;
+        ble.setBridge(bridge);
+        bridge.start();
     }
 
     public function getInitialView() as [Views] or [Views, InputDelegates] {
@@ -708,6 +748,16 @@ class EbikeField extends Application.AppBase {
             if (ble != null && ble.isActive()) {
                 ble.stop();
             }
+            //! Demo and bridge are exclusive: demo feeds the model, not the
+            //! bike, and the bridge would re-emit demo values as if real.
+            var dbridge = _bridge;
+            if (dbridge != null) {
+                dbridge.stop();
+                _bridge = null;
+                if (ble != null) {
+                    ble.setBridge(null);
+                }
+            }
         } else {
             var ble = _ble;
             if (ble == null) {
@@ -718,8 +768,20 @@ class EbikeField extends Application.AppBase {
                 ble.startScan();
             }
             _demo = null;
+            //! The settings menu can flip the bridge between view creations:
+            //! attach and start on the way in, the demo branch stops it on
+            //! the way out. Same instance otherwise - never a second set of
+            //! ANT channels.
+            if (_bridge == null && ble != null) {
+                startBridge(model, ble);
+            } else {
+                var keep = _bridge;
+                if (keep != null && ble != null) {
+                    ble.setBridge(keep);
+                }
+            }
         }
-        return [new $.EbikeDataField(model, _ble, _demo)];
+        return [new $.EbikeDataField(model, _ble, _demo, _bridge)];
     }
 
     public function getSettingsView() as [Views] or [Views, InputDelegates] or Null {

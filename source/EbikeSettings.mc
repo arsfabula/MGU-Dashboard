@@ -18,6 +18,7 @@ class EbikeSettingsMenu extends WatchUi.Menu2 {
         addItem(new WatchUi.ToggleMenuItem(WatchUi.loadResource(Rez.Strings.Assistance), null, $.CFG_KEY_METRIC_ASSIST, EbikeConfig.isMetricEnabled($.CFG_KEY_METRIC_ASSIST), null));
         addItem(new WatchUi.ToggleMenuItem(WatchUi.loadResource(Rez.Strings.Battery), null, $.CFG_KEY_METRIC_BATTERY, EbikeConfig.isMetricEnabled($.CFG_KEY_METRIC_BATTERY), null));
         addItem(new WatchUi.ToggleMenuItem(WatchUi.loadResource(Rez.Strings.Range), null, $.CFG_KEY_METRIC_RANGE, EbikeConfig.isMetricEnabled($.CFG_KEY_METRIC_RANGE), null));
+        addItem(new WatchUi.ToggleMenuItem(WatchUi.loadResource(Rez.Strings.AntBridge), null, $.CFG_KEY_BRIDGE, EbikeConfig.isBridgeEnabled(), null));
         var ftpItem = new WatchUi.MenuItem(WatchUi.loadResource(Rez.Strings.Ftp), _ftpLabel(EbikeConfig.ftpOverride()), $.CFG_KEY_FTP, null);
         _ftpItem = ftpItem;
         addItem(ftpItem);

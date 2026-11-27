@@ -12,11 +12,18 @@ const CFG_KEY_METRIC_ASSIST = "cfg.metric.assist";
 const CFG_KEY_METRIC_BATTERY = "cfg.metric.battery";
 const CFG_KEY_METRIC_RANGE = "cfg.metric.range";
 const CFG_KEY_FTP = "cfg.ftp";
+const CFG_KEY_BRIDGE = "cfg.antbridge";
 
 //! On-device settings access.
 class EbikeConfig {
     public static function isDemo() as Boolean {
         return _getBool($.CFG_KEY_DEMO, false);
+    }
+
+    //! The ANT+ re-emission bridge, off by default (decision D5): it costs
+    //! two of the device's ANT channels, so it is never on unasked.
+    public static function isBridgeEnabled() as Boolean {
+        return _getBool($.CFG_KEY_BRIDGE, false);
     }
 
     public static function showLabels() as Boolean {
