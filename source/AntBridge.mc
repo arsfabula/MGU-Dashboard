@@ -4,8 +4,10 @@ import Toybox.Test;
 
 //! ---------------------------------------------------------------------------
 //! Le pont : ce que le BLE Sigma/FD6D donne au modèle est rejoué sur deux
-//! canaux ANT+ maître (Bicycle Power 252/11, LEV 253/20).  Il n'a AUCUNE
-//! logique radio lui-même : tout passe par AntChannel, et la mise en page des
+//! canaux ANT+ maître (device type 11 Bicycle Power et 20 LEV — leurs numéros
+//! d'appareil sont dans AntPages — pas les numéros par défaut des profils, que
+//! le réseau du vélo tient déjà avec nous).
+//! Il n'a AUCUNE logique radio lui-même : tout passe par AntChannel, et la mise en page des
 //! trames par AntPages/AntSchedule.
 //!
 //! Deux règles mesurées sur l'appareil, rappelées ici parce qu'elles décident

@@ -583,9 +583,20 @@ code 3 porte l'identifiant étendu `0x02185190` d'un tiers émetteur, et les mes
 (Extended ID) circulent sur nos canaux. Le FD6D n'est pas ce tiers : son serial (`.FIT`, `product=3011`)
 est `3341517819`.
 
-**Ce qu'on change pour le test** : `NUMBER_BP`/`NUMBER_LEV` (`source/AntPages.mc`) vers deux nombres
-non utilisés (par exemple 4660/4661), tout le reste identique, build `edgeexplore`, deux minutes au
-poignet — pas besoin de phase « montre près du vélo », A et C ont été radio-identiques.
+**Ce qui a été changé pour le test** (monté sur l'appareil, voir ci-dessous) : `NUMBER_BP`/`NUMBER_LEV`
+(`source/AntPages.mc`) valent maintenant **4660/4661** — deux nombres libres, avec la mesure dans le
+commentaire de la constante et les tests d'identité qui refusent les numéros par défaut du profil
+(`profileIdentityTest` refuse 252/253, `productPageSerialTest` épingle l'octet de poids faible : deux
+numéros voisins ne se distinguent que là). Décision **D6 révisée** : les anciens numéros étaient
+justifiés par « deux appareils distincts », la mesure y ajoute « distincts aussi du réseau du vélo ».
+Build `edgeexplore` monté : `E:\Garmin\Apps\MGUDASH.PRG`, md5 `92628CC3F3EE3B7886AB71B8222CA207`,
+journal vidé. Deux minutes au poignet suffisent — A et C ont été radio-identiques.
+
+**Sur la montre, avant de rouler** : les capteurs 252/253 sont connus de l'epix et ne correspondront
+plus à rien. Les supprimer de la liste des capteurs (Réglages → Capteurs & accessoires) et laisser la
+recherche automatique appairer les nouveaux (type 11 n° 4660, type 20 n° 4661) ; sinon « Ajouter un
+capteur ». Noter l'heure de début de la phase au minuteur, et **copier le journal pendant la phase**
+(5 ko = ~5,5 min de ligne `HB`).
 
 **Ce que chaque résultat signifierait** :
 
