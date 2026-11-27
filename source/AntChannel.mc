@@ -40,6 +40,9 @@ class AntChannel {
     private var _sent = 0 as Number;
     private var _failed = 0 as Number;
     private var _attempts = 0 as Number;
+    private var _acked = 0 as Number;     // 01 01 : la pile radio a confirmé la page
+    private var _rfEvents = 0 as Number;  // 01 <code>, code ni 1 ni 7 (le 3 de la sortie)
+    private var _foreign = 0 as Number;   // 0x40 d'une autre origine : page reçue sur notre canal
     private var _stateCode = $.ST_CLOSED;
     private var _state = "CLOSED";
     private var _why = "";
@@ -190,21 +193,55 @@ class AntChannel {
         }
     }
 
-    //! Ce que le radio répond sur ce canal.  Ce qui compte pour le pont est
-    //! l'événement « canal fermé » : la pile radio sait fermer un canal sous
-    //! nous, et sans cette lecture isOpen() resterait vrai — émission muette,
-    //! aucun réessai.  Les accus d'émission ne sont pas journalisés : ce ne
-    //! sont pas des transitions.  Tout le reste (instrumentation temporaire
-    //! de la sortie du 2026-11-27) est une surprise radio à lire, dans la
-    //! limite de budget de say().
+    //! Ce que le radio répond sur ce canal : trié et compté (voir tally), et la
+    //! seule transition qui agisse encore ici est le canal fermé par la pile —
+    //! sans cette lecture, isOpen() resterait vrai et le pont émettrait dans le
+    //! vide, sans réessai (mesuré, sortie Edge du 2026-11-26).
     public function onMessage(message as Ant.Message) as Void {
         var mid = message.messageId;
         var payload = message.getPayload();
+        tally(mid, payload);
         if ($.AntSchedule.channelClosed(mid, payload)) {
             handleClosedEvent();
-        } else if (!$.AntSchedule.isTxAck(mid, payload)) {
-            say("EVT mid=" + mid + " " + _hex(payload));
         }
+    }
+
+    //! Compte de ce que la pile radio répond à NOS émissions (la campagne de
+    //! réception, docs/HANDOFF-ANT-BRIDGE.md §11) : confirmées, événements RF,
+    //! et pages d'un autre émetteur reçues sur notre canal.  Le détail
+    //! hexadécimal n'est plus journalisé : il a donné son information (les
+    //! trois formes sont dans le test) et il consommait l'essentiel des 5 ko du
+    //! journal de la sortie.  Compteurs absolus et monotones — les taux se
+    //! calculent hors de l'appareil, sur le journal.  Une réponse de
+    //! configuration ou un payload tronqué ne compte pas.
+    public function tally(messageId as Number?, payload as Array<Number>) as Void {
+        var code = $.AntSchedule.rfEventCode(messageId, payload);
+        if (code != null) {
+            if (code == 1) {
+                _acked++;
+            } else if (code != 7) {
+                // Le code 7 a son chemin et son compteur d'état : le mélanger
+                // aux événements RF ferait disparaître la fermeture qui a sauvé
+                // la sortie 3.
+                _rfEvents++;
+            }
+            return;
+        }
+        if ($.AntSchedule.isForeignPage(messageId, payload)) {
+            _foreign++;
+        }
+    }
+
+    public function acked() as Number {
+        return _acked;
+    }
+
+    public function rfEvents() as Number {
+        return _rfEvents;
+    }
+
+    public function foreignPages() as Number {
+        return _foreign;
     }
 
     //! La voie de l'événement radio vers la machine à états, séparée de
@@ -224,22 +261,6 @@ class AntChannel {
         }
         _logged++;
         System.println(_name + " " + line);
-    }
-
-    //! Octets tels quels, en hexadécimal : la réponse réelle de la pile
-    //! radio, pas ce qu'on en projette. (instrumentation temporaire —
-    //! Number.toString ne prend pas de base en Monkey C, les chiffres sont
-    //! indexés à la main.)
-    private function _hex(p as Array<Number>) as String {
-        var digits = "0123456789abcdef";
-        var out = "";
-        for (var i = 0; i < p.size(); i++) {
-            var b = p[i] & 0xFF;
-            out += digits.substring(b >> 4, (b >> 4) + 1);
-            out += digits.substring(b & 0x0F, (b & 0x0F) + 1);
-            out += " ";
-        }
-        return out;
     }
 
     //! Le nom d'une exception, construit une fois : concaténer l'objet seul ne
@@ -280,5 +301,33 @@ function channelStateMachineTest(logger as Test.Logger) as Boolean {
     Test.assertEqualMessage(false, ch.isOpen(), "a channel closed by the stack is closed for us too");
     Test.assertEqualMessage($.ST_CLOSED, ch.stateCode(), "back to code 0");
     Test.assertEqualMessage(0, ch.sent(), "nothing sent on a channel we never used");
+    return true;
+}
+
+(:test)
+function channelRadioCountersTest(logger as Test.Logger) as Boolean {
+    // La campagne de réception (docs/HANDOFF-ANT-BRIDGE.md §11, design
+    // ant-reception) a besoin de savoir ce que la pile radio répond à NOS
+    // trames : confirmées (01 01), événements RF (01 03, le code lu 116 fois
+    // sur ce canal), et pages d'un autre émetteur (0x4E, 0x41).  tally() est
+    // séparé d'onMessage pour être testable sans fabriquer d'Ant.Message, comme
+    // handleClosedEvent au-dessus.
+    var ch = new AntChannel("CH", $.TYPE_BP, $.NUMBER_BP, $.PERIOD_BP);
+    ch.tally(0x40, [0x01, 1, 0x46]);
+    ch.tally(0x40, [0x01, 1, 0x46]);
+    ch.tally(0x40, [0x01, 3, 0x00, 0x00, 0x90, 0x51, 0x18, 0x02]);
+    ch.tally(0x40, [0x4e, 0x00, 0x30, 0x00, 0xbf, 0x00, 0x00, 0x20]);
+    ch.tally(0x42, [0x51, 0x01]);
+    ch.tally(0x40, []);
+    Test.assertEqualMessage(2, ch.acked(), "two confirmations of our own pages");
+    Test.assertEqualMessage(1, ch.rfEvents(), "one RF event, the code 3 of the ride");
+    Test.assertEqualMessage(1, ch.foreignPages(), "one page from another transmitter");
+    // Une fermeture par la pile est un événement, pas une page étrangère : le
+    // chemin CLOSED BY STACK doit rester compté à part, lui qui a sauvé la
+    // sortie 3.
+    ch.tally(0x40, [0x01, 7, 0x46]);
+    Test.assertEqualMessage(1, ch.foreignPages(), "a closure is not a foreign page");
+    Test.assertEqualMessage(1, ch.rfEvents(), "a closure is not counted as an RF event either");
+    Test.assertEqualMessage(2, ch.acked(), "confirmations untouched by the rest");
     return true;
 }

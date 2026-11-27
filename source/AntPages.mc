@@ -337,6 +337,34 @@ class AntSchedule {
         }
         return payload.size() > 1 && payload[0] == 0x01 && payload[1] == 1;
     }
+
+    //! Le code de l'evenement RF d'une reponse du radio : 0x40 taggee 0x01,
+    //! sinon null.  Le code 1 confirme l'emission, le 7 ferme le canal (deja
+    //! traite par channelClosed), le 3 est celui que le journal de la sortie du
+    //! 2026-11-27 portait 116 fois sur le canal BP et 61 sur le LEV.  Rien
+    //! d'autre n'a de code : une reponse de configuration (0x02, 0x42, 0x45)
+    //! n'est pas une emission et ne doit rien compter.
+    public static function rfEventCode(messageId as Number?, payload as Array<Number>) as Number? {
+        if (messageId == null || messageId != 0x40) {
+            return null;
+        }
+        if (payload.size() < 2 || payload[0] != 0x01) {
+            return null;
+        }
+        return payload[1];
+    }
+
+    //! Une page recue sur notre canal : 0x40 dont le premier octet n'est pas le
+    //! tag d'evenement RF, donc pas une reponse a ce que nous avons emis.  Une
+    //! telle trame porte le numero de page de l'emetteur — 0x4E (LEV Main Page)
+    //! et 0x41 (Extended ID) ont ete lues sur nos deux canaux pendant la
+    //! sortie : un autre appareil ANT+ occupe le RF 57 avec nous.
+    public static function isForeignPage(messageId as Number?, payload as Array<Number>) as Boolean {
+        if (messageId == null || messageId != 0x40) {
+            return false;
+        }
+        return payload.size() > 1 && payload[0] != 0x01;
+    }
 }
 
 //! ---------------------------------------------------------------------------
@@ -654,6 +682,34 @@ function txAckTest(logger as Test.Logger) as Boolean {
     Test.assertEqualMessage(false, $.AntSchedule.isTxAck(0x02, [0x01, 1]), "config grant, not a tx ack");
     Test.assertEqualMessage(false, $.AntSchedule.isTxAck(null, [0x01, 1]), "no id, not an ack");
     Test.assertEqualMessage(false, $.AntSchedule.isTxAck(0x40, []), "empty payload, not an ack");
+    return true;
+}
+
+(:test)
+function rfEventClassificationTest(logger as Test.Logger) as Boolean {
+    // Les compteurs du pont (AntChannel.tally) trient les trames du radio avec
+    // ces deux predicats.  Trames relevees dans le journal de la sortie du
+    // 2026-11-27 (v0.1.1-EDGE4-MGUDASH.*) : 01 01 = confirme, 01 07 = ferme
+    // par la pile, 01 03 = l'evenement vu 116 fois sur le canal BP et 61 sur
+    // le LEV.  Les pages 0x4E (LEV Main) et 0x41 (Extended ID) ne sont jamais
+    // emises par nous : les lire sur notre canal, c'est un autre emetteur.
+    Test.assertEqualMessage(1, $.AntSchedule.rfEventCode(0x40, [0x01, 1, 0x46]), "transmit confirmed");
+    Test.assertEqualMessage(7, $.AntSchedule.rfEventCode(0x40, [0x01, 7, 0x46]), "stack closed the channel");
+    Test.assertEqualMessage(3, $.AntSchedule.rfEventCode(0x40, [0x01, 3, 0x00, 0x00, 0x90, 0x51, 0x18, 0x02]),
+                            "the RF event the ride journal is full of");
+    Test.assertEqualMessage(true, $.AntSchedule.isForeignPage(0x40, [0x4e, 0x00, 0x30, 0x00, 0xbf, 0x00, 0x00, 0x20]),
+                            "LEV Main Page from another transmitter");
+    Test.assertEqualMessage(true, $.AntSchedule.isForeignPage(0x40, [0x41, 0x15, 0x30, 0x00, 0xbf, 0x00, 0x00, 0x20]),
+                            "Extended ID Configuration, not ours either");
+    // Le reste n'est rien : reponses de configuration, payload tronque.  Un
+    // compteur compte des emissions, pas tout ce qui bouge sur le canal.
+    Test.assertEqualMessage(true, $.AntSchedule.rfEventCode(0x02, [0x01, 1]) == null, "config grant, not an RF event");
+    Test.assertEqualMessage(true, $.AntSchedule.rfEventCode(null, [0x01, 1]) == null, "no id, no code");
+    Test.assertEqualMessage(true, $.AntSchedule.rfEventCode(0x40, []) == null, "empty payload, no code");
+    Test.assertEqualMessage(true, $.AntSchedule.rfEventCode(0x40, [0x01]) == null, "a tag without a code, no code");
+    Test.assertEqualMessage(false, $.AntSchedule.isForeignPage(0x40, [0x01, 3]), "an RF event tag is not a page");
+    Test.assertEqualMessage(false, $.AntSchedule.isForeignPage(0x42, [0x4e, 0x00]), "a config ack is not a page");
+    Test.assertEqualMessage(false, $.AntSchedule.isForeignPage(0x40, []), "empty payload, no page");
     return true;
 }
 
