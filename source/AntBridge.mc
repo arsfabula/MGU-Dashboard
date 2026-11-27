@@ -173,7 +173,10 @@ class AntBridge {
 
     //! Le cumul d'énergie en joules, intégration de la puissance instantanée.
     //! Boucle à 16 bits sans qu'on lui prête de sens : mesuré dans le .FIT,
-    //! le récepteur intègre son propre total et ignore ce champ.
+    //! le récepteur intègre son propre total et ignore ce champ.  watts et
+    //! dtMs viennent tous deux d'entiers (parseur BLE, System.getTimer) : la
+    //! division entière TRONQUE, mesuré sur le SDK le 2026-11-27 — perte
+    //! bornée à moins de 1 J par trame, aucun flottant n'atteint le masque.
     public static function advanceCum(cum as Number, watts as Number?, dtMs as Number) as Number {
         var w = watts;
         if (w == null || dtMs <= 0) {
@@ -201,6 +204,9 @@ class AntBridge {
 
     //! La page que le rang courant réclame, puis le rang avance.  Le rang est
     //! le rang DEPUIS L'OUVERTURE du canal, pas depuis le lancement de l'app.
+    //! Revue 2026-11-27, accepté tel quel : le rang avance même si send()
+    //! échoue - un rang raté sur un canal ouvert est rare, et tenir le rang
+    //! pour le réémettre ferait tourner l'identité en boucle sans raison.
     private function sendNext(ch as AntChannel, isBp as Boolean) as Void {
         if (isBp) {
             var page = $.AntSchedule.bpPageAt(_bpRank);
@@ -312,6 +318,20 @@ function statusCellTest(logger as Test.Logger) as Boolean {
     var cell = bridge.statusCell();
     Test.assertEqualMessage("0/2", cell[0], "no channel counted before any acquire");
     Test.assertEqualMessage("a0", cell[1], "no attempt counted either");
+    return true;
+}
+
+(:test)
+function advanceCumOddTest(logger as Test.Logger) as Boolean {
+    // Revue du 2026-11-27 : en réel, watts x millisecondes n'est presque
+    // jamais divisible par 1000 (235 W x 512 ms = 120,32 J). Le & masquant
+    // exige un entier, donc le quotient doit etre arondi AVANT. Sans cela,
+    // selon le SDK, soit le cumul etait tronque, soit une exception levait a
+    // chaque integration - et le catch du BleManager avalait la fin de la
+    // trame courante, affamant le LEV sans un mot au journal.
+    Test.assertEqualMessage(120, $.AntBridge.advanceCum(0, 235, 512), "120.32 J: integer division truncates to 120");
+    Test.assertEqualMessage(117, $.AntBridge.advanceCum(0, 235, 500), "117.5 J truncates too - measured on the SDK 2026-11-27, no exception, no float reaches the mask");
+    Test.assertEqualMessage(119, $.AntBridge.advanceCum(65535, 235, 512), "still wraps: 65535+120 over 65536 is 119");
     return true;
 }
 
