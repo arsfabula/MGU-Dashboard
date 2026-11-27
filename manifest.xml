@@ -143,6 +143,7 @@
             <iq:product id="vivoactive6"/>
         </iq:products>
         <iq:permissions>
+            <iq:uses-permission id="Ant"/>
             <iq:uses-permission id="BluetoothLowEnergy"/>
             <iq:uses-permission id="FitContributor"/>
             <iq:uses-permission id="UserProfile"/>
