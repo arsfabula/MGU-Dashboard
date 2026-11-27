@@ -220,12 +220,6 @@ class AntPages {
 //! ---------------------------------------------------------------------------
 
 class AntSchedule {
-    //! Rang de la trame dans le canal : la première trame après l'ouverture est
-    //! la trame 1 de l'appareil, donc le rang 0.
-    public static function sinceOpen(tick as Number, openedAt as Number) as Number {
-        return tick - openedAt - 1;
-    }
-
     //! Bicycle Power : cycle de 121 trames — 0x50 au rang 0, 0x51 au rang 1,
     //! la page principale 0x10 ailleurs.  C'est le cycle le plus long qui
     //! respecte « principale >= 1 sur 9 » et « communes >= 1 sur 121 »
@@ -493,17 +487,13 @@ function bpInterleaveTest(logger as Test.Logger) as Boolean {
 function identityPhaseFromOpenTest(logger as Test.Logger) as Boolean {
     // Found on hardware, not by a test (bench ride n° 3): off-by-one phase and
     // the identity pages arrive minutes late; a receiver fixes what it records
-    // at activity start. The first frame of a channel is frame 0.
-    Test.assertEqualMessage(0, $.AntSchedule.sinceOpen(1, 0), "the first frame is frame 0");
-    Test.assertEqualMessage(1, $.AntSchedule.sinceOpen(2, 0), "the next is frame 1");
-    Test.assertEqualMessage(0x50, $.AntSchedule.bpPageAt($.AntSchedule.sinceOpen(1, 0)),
-        "manufacturer page at the first frame");
-    Test.assertEqualMessage(0x51, $.AntSchedule.bpPageAt($.AntSchedule.sinceOpen(2, 0)),
-        "product page at the second");
-    Test.assertEqualMessage(0x10, $.AntSchedule.bpPageAt($.AntSchedule.sinceOpen(3, 0)),
-        "then the main page takes over");
-    Test.assertEqualMessage(0x50, $.AntSchedule.bpPageAt($.AntSchedule.sinceOpen(122, 0)),
-        "and the manufacturer page returns at 121");
+    // at activity start. The bridge numbers its frames from 0 at every channel
+    // open (rank counters), so rank 0 of the schedule IS the first frame.
+    Test.assertEqualMessage(0x50, $.AntSchedule.bpPageAt(0), "manufacturer page at the first frame");
+    Test.assertEqualMessage(0x51, $.AntSchedule.bpPageAt(1), "product page at the second");
+    Test.assertEqualMessage(0x10, $.AntSchedule.bpPageAt(2), "then the main page takes over");
+    Test.assertEqualMessage(0x50, $.AntSchedule.bpPageAt(121), "and the manufacturer page returns at 121");
+    Test.assertEqualMessage(0x50, $.AntSchedule.levPageAt(0), "LEV same rule, rank 0");
     return true;
 }
 

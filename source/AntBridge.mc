@@ -55,11 +55,6 @@ class AntBridge {
     //! (0x50, 0x51, puis la page principale avec des valeurs invalides) —
     //! émettre sans attendre la première donnée utile du vélo.
     public function start() as Void {
-        System.println(
-            "BRIDGE START bp=" + $.NUMBER_BP + "/" + $.TYPE_BP + "/" + $.PERIOD_BP
-            + " lev=" + $.NUMBER_LEV + "/" + $.TYPE_LEV + "/" + $.PERIOD_LEV
-            + " pump=ble retry=" + $.RETRY_FRAMES
-        );
         var bp = new AntChannel("ANT BP", $.TYPE_BP, $.NUMBER_BP, $.PERIOD_BP);
         _bp = bp;
         _lastBpTry = _frame;
@@ -90,7 +85,6 @@ class AntBridge {
             // Le second canal n'est demandé qu'une fois le premier tenu — mais
             // son absence ne fait jamais taire le premier (sortie n° 2 du banc).
             if (bp.isOpen()) {
-                System.println("BP HELD " + bp.sent() + " frames, second channel now");
                 var made = new AntChannel("ANT LEV", $.TYPE_LEV, $.NUMBER_LEV, $.PERIOD_LEV);
                 _lev = made;
                 _lastLevTry = _frame;
@@ -226,13 +220,26 @@ class AntBridge {
             ch.send($.AntPages.bpManufacturerPage());
         } else if (lpage == 0x51) {
             ch.send($.AntPages.productPage($.NUMBER_LEV));
-        } else if (lpage == 1) {
-            ch.send($.AntPages.levSpeedSystem1Page(travelMode(), speedDkm()));
-        } else if (lpage == 2) {
-            ch.send($.AntPages.levSpeedDistancePage(odometerDkm(), rangeKm(), speedDkm()));
         } else {
-            var ap = assist();
-            ch.send($.AntPages.levBatteryStatePage(soc(), ap, travelMode(), speedDkm()));
+            //! Mapping modèle -> pages LEV (tables : docs/ANT-PROFILES.md §3).
+            //! Vitesse en 0,1 km/h, odomètre en 0,01 km, le reste en valeurs
+            //! entières telles quelles ; périmé ou absent = null, et la table
+            //! choisit 0 ou 0xFF.  travel mode (Table 5-4) : 000 = assist
+            //! coupée, l'assistance mesurée > 0 vaut le niveau 3.
+            var fresh = isFresh();
+            var sv = $.AntBridge.gate(_model.speedKmh, fresh);
+            var dkm = sv == null ? null : (sv * 10).toNumber();
+            var ap = $.AntBridge.gate(_model.assistPercent, fresh);
+            var mode = ap != null && ap > 0 ? 3 : 0;
+            if (lpage == 1) {
+                ch.send($.AntPages.levSpeedSystem1Page(mode, dkm));
+            } else if (lpage == 2) {
+                var ov = $.AntBridge.gate(_model.odometerKm, fresh);
+                var odo = ov == null ? null : (ov * 100).toNumber();
+                ch.send($.AntPages.levSpeedDistancePage(odo, $.AntBridge.gate(_model.rangeKm, fresh), dkm));
+            } else {
+                ch.send($.AntPages.levBatteryStatePage($.AntBridge.gate(_model.batterySoc, fresh), ap, mode, dkm));
+            }
         }
     }
 
@@ -255,53 +262,11 @@ class AntBridge {
         ch.send($.AntPages.bpPowerPage(_bpEvent, cadence, _cumJoules, watts));
     }
 
-    // ------------------------------------------------------------------
-    // Mapping modèle -> profils.  Tables : docs/ANT-PROFILES.md §3.
-    // Speed 0,1 km/h, odomètre 0,01 km, reste en valeurs entières telles
-    // quelles.  Un champ du modèle absent ou périmé vaut null : le
-    // constructeur d page mettra 0 ou 0xFF selon la table.
-    // ------------------------------------------------------------------
+    //! Fraîcheur de la donnée : connectée ET récente.  Périmée, le gate
+    //! rend null et la page porte le marqueur invalide du profil — jamais
+    //! une fermeture de canal.  (Mapping des valeurs : voir sendNext.)
     private function isFresh() as Boolean {
         return _model.connected && (System.getTimer() - _model.lastUpdate) < $.STALE_MS;
-    }
-
-    private function speedDkm() as Number? {
-        var v = $.AntBridge.gate(_model.speedKmh, isFresh());
-        if (v == null) {
-            return null;
-        }
-        return (v * 10).toNumber();
-    }
-
-    private function odometerDkm() as Number? {
-        var v = $.AntBridge.gate(_model.odometerKm, isFresh());
-        if (v == null) {
-            return null;
-        }
-        return (v * 100).toNumber();
-    }
-
-    private function rangeKm() as Number? {
-        return $.AntBridge.gate(_model.rangeKm, isFresh());
-    }
-
-    private function soc() as Number? {
-        return $.AntBridge.gate(_model.batterySoc, isFresh());
-    }
-
-    private function assist() as Number? {
-        return $.AntBridge.gate(_model.assistPercent, isFresh());
-    }
-
-    //! Table 5-4 du profil LEV : le « travel mode » est le niveau
-    //! d'assistance, 000 = assistance coupée.  Faute de niveaux côté FD6D,
-    //! l'assistance mesurée>0 vaut le mode 3, sinon coupée.
-    private function travelMode() as Number {
-        var ap = assist();
-        if (ap != null && ap > 0) {
-            return 3;
-        }
-        return 0;
     }
 }
 

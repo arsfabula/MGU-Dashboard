@@ -104,12 +104,15 @@ class AntChannel {
         say(
             "TRY dn=" + _deviceNumber + " dt=" + _deviceType
             + " per=" + _periodTicks + " tt=" + $.TX_TYPE + " rf=" + $.RF_CHANNEL
-            + " net=private key=ANT+64+128"
         );
         try {
             var assignment = new Ant.ChannelAssignment(Ant.CHANNEL_TYPE_TX_NOT_RX, Ant.NETWORK_PRIVATE);
             _channel = new Ant.GenericChannel(method(:onMessage), assignment);
             var channel = _channel;
+            //! La relecture getDeviceConfig (« ligne CFG » de la sonde) est
+            //! tombée pour la taille du produit : que cette configuration exacte
+            //! soit honorée par l'appareil (dn=252 dt=11 per=8182 tt=5) est déjà
+            //! prouvé au banc, sonde v0.0.5, même appel, mêmes constantes.
             var config = {
                 :deviceNumber => _deviceNumber,
                 :deviceType => _deviceType,
@@ -120,14 +123,14 @@ class AntChannel {
                 :networkKey128Bit => $.NETWORK_KEY_128
             };
             if (!channel.setDeviceConfig(new Ant.DeviceConfig(config))) {
-                markFailed($.ST_CFGREF, "CFGREF", "setDeviceConfig refused");
+                markFailed($.ST_CFGREF, "CFGREF", "cfg refused");
                 say("FAIL " + _why);
                 channel.release();
                 _channel = null;
                 return false;
             }
             if (!channel.open()) {
-                markFailed($.ST_OPENREF, "OPENREF", "open() refused");
+                markFailed($.ST_OPENREF, "OPENREF", "open refused");
                 say("FAIL " + _why);
                 channel.release();
                 _channel = null;
@@ -135,7 +138,6 @@ class AntChannel {
             }
             markOpen();
             say("OPEN " + stateLine());
-            readBack(channel);
             return true;
         } catch (ex) {
             // Un seul catch par try en Monkey C ; le nom vient du texte de
@@ -208,27 +210,6 @@ class AntChannel {
         say("CLOSED BY STACK " + stateLine());
     }
 
-    //! Relire la configuration après ouverture : pas l'intention, la preuve de
-    //! ce que l'appareil utilise vraiment (le piège de période 8182/8192 se
-    //! voit sur la ligne CFG).  Une fois par ouverture seulement.
-    private function readBack(channel as Ant.GenericChannel) as Void {
-        var cfg = null;
-        try {
-            cfg = channel.getDeviceConfig();
-        } catch (ex) {
-            say("GETCFG FAIL " + _describe(ex));
-        }
-        if (cfg == null) {
-            say("GETCFG null");
-            return;
-        }
-        say(
-            "CFG dn=" + _text(cfg.deviceNumber) + " dt=" + _text(cfg.deviceType)
-            + " tt=" + _text(cfg.transmissionType) + " per=" + _text(cfg.messagePeriod)
-            + " rf=" + _text(cfg.radioFrequency) + " key64=" + _text(cfg.networkKey64Bit)
-        );
-    }
-
     //! Une ligne de journal, avec budget : transitions et échecs nommés
     //! seulement (l'appelant choisit ce qui est une transition), jamais les
     //! rotations de pages.  Au-delà du budget, silence — le journal de
@@ -241,31 +222,19 @@ class AntChannel {
         System.println(_name + " " + line);
     }
 
-    //! Le nom d'une exception, construit une fois.  Concaténer l'objet seul ne
-    //! donne que « Obj: <id> » (mesuré, banc v0.0.12).
+    //! Le nom d'une exception, construit une fois : concaténer l'objet seul ne
+    //! donne que « Obj: <id> » (mesuré, banc v0.0.12).  Une seule classe est
+    //! nommée exprès — le refus de canal est l'échec attendu ; tout le reste
+    //! passe par le message de Lang.Exception.
     private function _describe(ex) as String {
         var out = "" + ex;
         if (ex instanceof Ant.UnableToAcquireChannelException) {
             out = out + " Ant.UnableToAcquireChannelException";
-        } else if (ex instanceof Ant.UnableToAcquireEncryptedChannelException) {
-            out = out + " Ant.UnableToAcquireEncryptedChannelException";
-        } else if (ex instanceof Ant.EncryptionInvalidSettingsException) {
-            out = out + " Ant.EncryptionInvalidSettingsException";
         }
         if (ex instanceof Lang.Exception) {
             out = out + " msg " + ex.getErrorMessage();
         }
         return out;
-    }
-
-    //! Une valeur en texte pour un diagnostic qui ne doit jamais être ce qui
-    //! fait planter : concaténer un null avec une String lève
-    //! UnexpectedTypeException (mesuré, banc v0.0.12).
-    private function _text(value) as String {
-        if (value == null) {
-            return "null";
-        }
-        return "" + value;
     }
 }
 
