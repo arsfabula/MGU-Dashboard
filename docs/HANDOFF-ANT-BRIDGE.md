@@ -802,3 +802,93 @@ pendant la phase.
 | ni l'un ni l'autre à 100 W | le capteur de puissance est refusé quelle que soit l'activité | le mode démo vélo hors tension (un seul émetteur) avec les deux changements de code de §14 point 5 |
 | les deux à 100 W | la chaîne marche ; les lectures A/D étaient faussées par l'attribution | la différence edge/montre vient de la grandeur affichée (ce que dit RX1), pas du radio — et c'est §14 point 6 qui devient la question |
 
+## 16. Comparaison avec un e-bike natif : le type d'activité n'est pas la cause (§15 annulé)
+
+`logs/19169341580_ACTIVITY.fit` (fichier de référence fourni par l'utilisateur, hors campagne) : une
+sortie de 7 756 points sur le **même** type d'activité, `sport=cycling`, `sub_sport=e_bike_mountain`,
+avec un système e-bike natif. `tools/fitfields.py` (outil ajouté pour cette comparaison) le déclare :
+
+```
+device_type=11 (Bicycle Power) et device_type=20 (LEV), tous deux source_type=1 (antplus),
+ant_network=1 (antplus), manufacturer=63 (specialized), product=2, hardware_version=1,
+software_version=240, serial_number=19847 sur les DEUX canaux.
+session : avg_power=60 max_power=483 avg_cadence=61 max_cadence=142
+```
+
+**1. Réponse à « ANT+ ou BLE ? » — le `.FIT` le dit, champ par champ.** `device_info.source_type` est
+nommé par le profil : 0 ant, 1 **antplus**, 2 bluetooth, 3 **ble**, 4 wifi, 5 local ; `ant_network` :
+0 public, 1 antplus, 2 antfs, 3 private. Ce fichier : `source_type=1`, `ant_network=1` sur les deux
+canaux — **ANT+**, pas BLE. Un capteur BLE serait apparu en `source_type=3`.
+
+**2. Mon hypothèse §15 est fausse, l'utilisateur avait raison.** Une activité e-bike enregistre bien
+la puissance et la cadence d'un capteur de puissance ANT+ : 7 715 points avec `power`, 7 710 avec
+`cadence`, dans `e_bike_mountain`. Le type d'activité n'est pas un filtre. §15 reste comme méthode
+(mesurer avant d'affirmer), sa conclusion est annulée.
+
+**3. Les deux `.FIT` ont la même forme d'enregistrement.** Champ par champ (§16.3 de `fitfields.py`),
+la seule différence est : `ebike_assist_mode` présent chez eux, `ebike_travel_range` présent chez nous —
+deux champs du profil LEV. Partout ailleurs, même inventaire : `power`, `cadence`,
+`fractional_cadence`, `cycle_length16`, `accumulated_power`, `ebike_battery_level`. Donc la montre sait
+écrire ces champs dans cette activité : ce n'est pas un manque de place dans le format.
+
+**4. Les différences qui subsistent sont toutes du côté de l'émetteur.**
+- **Une seule identité pour les deux profils chez eux** : même `serial_number`/numéro 19847, même
+  `product`, sur les canaux type 11 et type 20. Nous : deux identités (4660 pour la puissance, 4661
+  pour le LEV) — et nous n'avons **jamais** fait varier ce paramètre (252/253 en A–C, 4660/4661 en D–E).
+- **Nos pages de puissance déclarent bien la marque, et la montre le reçoit.** Les entrées
+  `device_info` *suivantes* de notre canal type 11 portent `manufacturer=1 (garmin)`,
+  `hardware_version=1`, `serial_number=4660`, `product=21553` : nos pages 0x50 (fabricant, modèle
+  0x5431) et 0x51 (n° de série = numéro de canal) passent. Le premier `device_info` de chaque type est
+  lacunaire **dans les deux fichiers** (chez eux aussi), ce n'est pas un écart.
+- Ils diffusent le mode d'assistance (`ebike_assist_mode`, 7 697 points), nous ne l'avons jamais émis :
+  un manque côté LEV, à traiter pour le produit, sans rapport avec la puissance.
+- Les entrées `source_type=local` (`device_type` 4, 8, 10) apparaissent dans **les deux** fichiers : ce
+  sont des périphériques internes à la montre, pas ce qui nous distingue. L'origine des 8-84 W de notre
+  phase E reste **non identifiée**.
+
+### Phase F : une seule identité, sans autre changement
+
+`$.NUMBER_BP = $.NUMBER_LEV` (4661), tout le reste de la monture de la phase E conservé
+(`TEST_WATTS = 100`), 2 min au poignet, toujours en e-bike. Aucun réappairage attendu : notre propre
+campagne est passée de 252/253 à 4660/4661 sans toucher à la montre, et elle a continué d'enregistrer.
+
+| ce que le `.FIT` montrerait | ce que ce serait | ce qu'on ferait |
+|---|---|---|
+| `power` plat à 100 W, `cadence` à 0 | l'identité commune est ce qui débloque le canal de puissance : une activité e-bike ne prend la puissance que sur le canal du système e-bike | garder l'identité unique (produit), retirer le banc ; la question de la grandeur (§14.6) vient ensuite |
+| toujours pas nos 100 W, mais `power`/`cadence` enregistrés avec une autre valeur | la montre suit un autre chemin que nos pages | lire page à page avec un enregistreur ANT+ indépendant (le téléphone ou l'Edge en mode capteur), plus une sortie en mode démo vélo hors tension (§14.5) pour un émetteur unique |
+| rien de changé, comme en E | l'identité n'est pas la cause ; il ne reste que le contenu de nos pages 0x10/0x01/0x06 | comparer nos octets avec ceux d'un capteur de puissance réel, page par page (le fichier de référence le permet), et porter la puissance sur le canal LEV si c'est ce que l'activité e-bike consomme |
+
+## 17. Outil de banc : le `PASSED (passed=36)` de cette après-midi ne validait pas le code courant
+
+Mesuré en cherchant pourquoi une assertion fausse passait. La chaîne de banc est
+`monkeyc -t` → `monkeydo <fichier> enduro /t` → `simulator.exe`. Ce qui a été observé, dans cet ordre :
+
+1. `profileIdentityTest` comparait `4661` à `$.NUMBER_BP` qui valait 4660 (le journal du simulateur
+   imprimait bien `dn=4660`) : annoncé **PASS**. Le message de l'assertion était pourtant présent dans
+   le binaire compilé.
+2. Une division par zéro en **première ligne** de ce même test : toujours PASS, et un
+   `System.println("SONDE_ATTEINTE")` en première ligne : **aucune sortie**, alors que les
+   `System.println` d'`AntChannel` sont, eux, visibles.
+3. Le test exécuté contenait 36 tests. Un test ajouté au source n'était pas dans la liste exécutée, et
+   `monkeydo … /t <ce nom>` répond `ASSERTION FAILED: Could not find '<nom>'` (pile dans
+   `CIQ_LOG.YML`, `UnitTests.runTest`) — le programme exécuté ne contient donc pas le test ajouté.
+4. **Preuve définitive** : `levAllowedTest` renommé `levAllowedQQTest`, recompilé et poussé → le
+   simulateur a continué d'exécuter `levAllowedTest`, et `levAllowedQQTest` n'apparaissait nulle part.
+
+Le simulateur gardait installée la copie poussée à **17:38** (`…\com.garmin.connectiq\GARMIN\APPS\MEDIA\
+EBIKE-T1.PRG`) et n'installait pas les fichiers poussés ensuite. Ce qui n'a **pas** suffi à le faire
+changer : redémarrer `simulator.exe`, vider le répertoire d'échange `GARMIN\APPS\*.iq`, pousser sous le
+même nom de fichier (`EBIKE-T1.iq`), changer la version de l'application dans `manifest.xml`
+(0.1.1 → 0.1.9). Tentative en cours avec un simulateur relancé à froid : la poussée reste bloquée plus
+de 600 s (un champ de données attend un écran actif dans le simulateur).
+
+**Règle pour la suite.** Deux vérifications avant de croire un `PASSED` : (a) pousser un build où un
+test a été **renommé** et vérifier que c'est le nouveau nom qui s'exécute ; (b) la sémantique réelle des
+assertions (`Test.assertEqual*` lèvent-ils ? un `return false` est-il compté ?) n'a jamais été observée
+sur ce banc — le seul cas vu est `Could not find`, donc **rien ne prouve ici qu'une assertion fausse
+serait signalée**. Les « 36/36 » de la campagne (phases A à E) sont donc à relire comme : *le programme
+de 17:38 s'exécute sans exception*, pas comme *les tests du code courant passent*. Les phases A–E ont
+été jugées sur les mesures de l'appareil, pas sur cette suite ; les conclusions du dossier ne changent
+pas, mais la suite doit être relancée sur un banc qui installe le nouveau build avant d'en tirer quoi
+que ce soit.
+

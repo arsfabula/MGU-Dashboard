@@ -23,13 +23,20 @@ import Toybox.Test;
 // (événement RF code 3, identifiant étendu 0x02185190 ; la sortie 3 l'avait
 // attribué au moyeu du vélo, ce n'est pas prouvé, et ce n'est pas le FD6D, dont
 // le serial est 3341517819). Deux maîtres sur le même (device number, device
-// type) se partagent le temps radio, et la montre enregistre 0-28 W pour
-// 40-190 W émis pendant que sa cadence, elle, reste fidèle. Le profil Bicycle
-// Power 5.1 le demande textuellement (Device Number : « It is imperative that
-// the implementation allow for a unique device ID »). 4660/4661 sont ici une
-// valeur fixe et libre : si la phase D confirme, la règle de fabrique (nombre
-// fixe, ou dérivé d'un identifiant d'appareil) sera tranchée à ce moment-là.
-const NUMBER_BP = 4660;
+// type) se partagent le temps radio : c'est pour cela que 252/253, les numéros
+// par défaut des profils, sont exclus. Le profil Bicycle Power 5.1 le demande
+// textuellement (Device Number : « It is imperative that the implementation
+// allow for a unique device ID »).
+//
+// En revanche l'idée que nos deux canaux devaient porter des numéros
+// DIFFÉRENTS est mesurée fausse : le fichier d'un système e-bike dont la montre
+// enregistre la puissance ET le LEV (logs/19169341580_ACTIVITY.fit,
+// docs/HANDOFF-ANT-BRIDGE.md §16) déclare le même numéro 19847 sur le canal
+// type 11 et sur le canal type 20. L'identité est commune aux deux profils ;
+// l'identifiant ANT reste distinct parce que le type d'appareil diffère. Le
+// nombre lui-même reste une valeur fixe et libre ; sa règle de fabrique (fixe,
+// ou dérivé d'un identifiant d'appareil) se tranche à la publication.
+const NUMBER_BP = 4661;
 const NUMBER_LEV = 4661;
 const TYPE_BP = 11;
 const TYPE_LEV = 20;
@@ -466,8 +473,10 @@ function bpProductPageTest(logger as Test.Logger) as Boolean {
     Test.assertEqualMessage(1, p[3], "software revision");
     // The 32-bit serial is the channel's ANT-id: this is how the epix writes
     // device_info.serial_number = <device number> in the .FIT (measured with
-    // 252 before the numbers were made unique, 2026-11-27).
-    Test.assertEqualMessage(4660, p[4] + (p[5] << 8) + (p[6] << 16) + (p[7] << 24),
+    // 252 before the numbers were made unique, 2026-11-27). Depuis la phase F
+    // les deux canaux portent le même numéro, comme le système e-bike de
+    // référence (§16 du dossier) : ce test épingle la valeur, pas l'écart.
+    Test.assertEqualMessage(4661, p[4] + (p[5] << 8) + (p[6] << 16) + (p[7] << 24),
         "serial = device number, u32 little endian");
     return true;
 }
@@ -536,7 +545,7 @@ function levBatteryStatePageTest(logger as Test.Logger) as Boolean {
 function profileIdentityTest(logger as Test.Logger) as Boolean {
     // Constants compared to the spec values, never to each other: they fail
     // the day someone edits a constant, which is exactly the point.
-    Test.assertEqualMessage(4660, $.NUMBER_BP, "Bicycle Power device number, not the profile default");
+    Test.assertEqualMessage(4661, $.NUMBER_BP, "Bicycle Power device number, not the profile default");
     Test.assertEqualMessage(4661, $.NUMBER_LEV, "LEV device number, not the profile default");
     // Ce que la campagne du 2026-11-27 a mesuré, et qui a fait réviser D6 : avec
     // 252/253, les numéros par défaut des profils, un tiers émetteur est sur NOS
@@ -545,8 +554,15 @@ function profileIdentityTest(logger as Test.Logger) as Boolean {
     // le même (device number, device type) se partagent le temps radio.
     Test.assertEqualMessage(true, $.NUMBER_BP != 252 && $.NUMBER_LEV != 253,
                             "never a default another device on the bike would already hold");
-    Test.assertEqualMessage(true, $.NUMBER_BP != $.NUMBER_LEV,
-                            "two channels, two identities: one number would merge them");
+    // Phase F, mesuré sur un e-bike natif (`logs/19169341580_ACTIVITY.fit`, un
+    // système dont la montre enregistre la puissance ET le LEV) : le même numéro
+    // 19847 sert sur les canaux type 11 et type 20. L'identité est donc commune
+    // aux deux profils, et c'est le seul écart d'identité restant entre cet
+    // émetteur qui marche et le nôtre (nous : 4660 et 4661 depuis la phase D).
+    // Un numéro commun ne fusionne pas les canaux : l'identifiant ANT est le
+    // triplet (numéro, type d'appareil, type de transmission).
+    Test.assertEqualMessage($.NUMBER_BP, $.NUMBER_LEV,
+                            "one identity for both profiles, as a working e-bike publishes it");
     Test.assertEqualMessage(true, $.NUMBER_BP > 0 && $.NUMBER_BP < 65536,
                             "device number is the 16-bit field of the profile");
     Test.assertEqualMessage(11, $.TYPE_BP, "Bicycle Power device type");
@@ -573,10 +589,12 @@ function productPageSerialTest(logger as Test.Logger) as Boolean {
     Test.assertEqualMessage(0x51, p[0], "product page for any channel");
     Test.assertEqualMessage(4661, p[4] + (p[5] << 8) + (p[6] << 16) + (p[7] << 24),
         "serial follows the channel's device number");
-    // Le numero BP est pose en petit boutien sur 32 bits : byte 4 = octet de
-    // poids faible. Epingler l'octet, pas seulement la valeur, parce que deux
-    // numbers voisins (4660/4661) ne se distinguent QUE sur ce byte-la.
-    Test.assertEqualMessage(0x34, $.AntPages.bpProductPage()[4], "the BP page carries the BP number, low byte first");
+    // Le numero de canal est pose en petit boutien sur 32 bits : byte 4 = octet
+    // de poids faible. Epingler l'octet, pas seulement la valeur : c'est la
+    // seule facon de voir une inversion de boutien, et les deux canaux portent
+    // maintenant le même nombre (phase F), donc leur difference de byte 4 ne
+    // suffit plus a la reveler.
+    Test.assertEqualMessage(0x35, $.AntPages.bpProductPage()[4], "the BP page carries the BP number, low byte first");
     return true;
 }
 
