@@ -19,3 +19,6 @@ devkey*
 # OS junk
 Thumbs.db
 .DS_Store
+
+# Superpowers session workspace (ledger, briefs) - never part of the product
+.superpowers/
