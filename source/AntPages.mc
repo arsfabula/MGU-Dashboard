@@ -31,6 +31,13 @@ const TYPE_LEV = 20;
 const PERIOD_BP = 8182;
 const PERIOD_LEV = 8192;
 
+//! Campagne de réception (phase B) : à true, le second canal n'est jamais
+//! demandé, et notre empreinte sur le RF 57 retombe de 8 trames/s a 4 — c'est
+//! le seul levier qui soit a nous, les deux profils imposent le canal 57 et le
+//! Bicycle Power impose 8182 ([SD_0003]).  Le produit livre false : les pages
+//! LEV portent la batterie et l'autonomie a la montre.  Le test le verrouille.
+const LEV_DISABLED = false;
+
 const RF_CHANNEL = 57;
 const TX_TYPE = 0x05;
 const INVALID = 0xFF;
@@ -68,11 +75,14 @@ const RETRY_FRAMES = 5;
 // vélo se tait (~0,4/s).
 const PUMP_MIN_MS = 250;
 
-//! Instrumentation temporaire (monture de sortie, retiree une fois la
-//! question du facteur ~10 fermee) : une ligne d'etat complete toutes les
-//! 30 s — le journal de l'appareil tourne a ~5 ko, 30 s est le pas qui
-//! laisse les transitions lisibles.
-const HB_MS = 30000;
+//! Instrumentation temporaire (monture de campagne, retiree une fois la
+//! question de la reception fermee) : une ligne d'etat complete, avec les
+//! compteurs radio par canal, toutes les 10 s.  Le journal de l'appareil
+//! tourne a ~5 ko : 10 s est le pas le plus court qui tienne dans les deux
+//! fichiers pour une epreuve de 4 minutes, et c'est ce qui donne assez de
+//! points pour lire une sortie contre le .FIT d'une montre qui enregistre a
+//! 1 Hz.  30 s avant la campagne de reception (sortie du 2026-11-27).
+const HB_MS = 10000;
 
 class AntPages {
     //! Common Page 16 (0x10) - Power Only, Table 8-1 : compteur d'événement sur
@@ -304,6 +314,14 @@ class AntSchedule {
     //! (trame BLE, cycle de dessin) — jamais l'une en plus de l'autre.
     public static function retryDue(frame as Number, lastTry as Number) as Boolean {
         return frame - lastTry >= $.RETRY_FRAMES;
+    }
+
+    //! Le second canal est-il demande ?  Jamais avant que le premier soit tenu
+    //! (mesuré à la sortie n° 2 du banc : les deux à la fois, c'est un seul
+    //! qui est accordé), et jamais pendant la phase B de la campagne de
+    //! réception, où c'est notre propre empreinte sur le RF 57 que l'on mesure.
+    public static function levAllowed(channelOpen as Boolean, disabled as Boolean) as Boolean {
+        return channelOpen && !disabled;
     }
 
     //! Le battement de secours est-il dû ?  Garde unique partagée par les deux
@@ -660,11 +678,13 @@ function pumpDueTest(logger as Test.Logger) as Boolean {
 (:test)
 function hbDueTest(logger as Test.Logger) as Boolean {
     // Le battement de journalisation temporaire (monture d'instrumentation,
-    // retiree apres la sortie) : une ligne toute les 30 s, pas a chaque
-    // battement - le journal de l'appareil tourne a ~5 ko.
-    Test.assertEqualMessage(30000, $.HB_MS, "one heartbeat every 30 s");
-    Test.assertEqualMessage(true, $.AntSchedule.hbDue(31000, 1000), "due after 30 s");
-    Test.assertEqualMessage(false, $.AntSchedule.hbDue(30999, 1000), "not a millisecond early");
+    // retiree apres la campagne) : une ligne toute les 10 s depuis la campagne
+    // de reception, pas a chaque battement - le journal de l'appareil tourne a
+    // ~5 ko, et 10 s est ce qui donne assez de points pour lire une sortie de
+    // 4 minutes contre le .FIT d'une montre qui enregistre a 1 Hz.
+    Test.assertEqualMessage(10000, $.HB_MS, "one heartbeat every 10 s, for the campaign");
+    Test.assertEqualMessage(true, $.AntSchedule.hbDue(11000, 1000), "due after 10 s");
+    Test.assertEqualMessage(false, $.AntSchedule.hbDue(10999, 1000), "not a millisecond early");
     Test.assertEqualMessage(true, $.AntSchedule.hbDue(100, 5000), "timer wrap is due, never a negative wait");
     return true;
 }
@@ -710,6 +730,18 @@ function rfEventClassificationTest(logger as Test.Logger) as Boolean {
     Test.assertEqualMessage(false, $.AntSchedule.isForeignPage(0x40, [0x01, 3]), "an RF event tag is not a page");
     Test.assertEqualMessage(false, $.AntSchedule.isForeignPage(0x42, [0x4e, 0x00]), "a config ack is not a page");
     Test.assertEqualMessage(false, $.AntSchedule.isForeignPage(0x40, []), "empty payload, no page");
+    return true;
+}
+
+(:test)
+function levAllowedTest(logger as Test.Logger) as Boolean {
+    // La phase B de la campagne de reception coupe le second canal pour mesurer
+    // notre propre empreinte sur le RF 57 (8 trames/s retombe a 4).  La regle
+    // est ici, pas dans le pont : elle est lisible et testee.
+    Test.assertEqualMessage(false, $.LEV_DISABLED, "as shipped, both channels are asked for");
+    Test.assertEqualMessage(true, $.AntSchedule.levAllowed(true, false), "the second channel, as shipped");
+    Test.assertEqualMessage(false, $.AntSchedule.levAllowed(true, true), "campaign phase B: no second channel");
+    Test.assertEqualMessage(false, $.AntSchedule.levAllowed(false, false), "never before the first one is held");
     return true;
 }
 

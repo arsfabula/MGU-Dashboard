@@ -116,7 +116,9 @@ class AntBridge {
         if (lev == null) {
             // Le second canal n'est demandé qu'une fois le premier tenu — mais
             // son absence ne fait jamais taire le premier (sortie n° 2 du banc).
-            if (bp.isOpen()) {
+            // La phase B de la campagne le demande jamais ($.LEV_DISABLED) : le
+            // battement s'arrete la, sans second canal ni page LEV.
+            if ($.AntSchedule.levAllowed(bp.isOpen(), $.LEV_DISABLED)) {
                 var made = new AntChannel("ANT LEV", $.TYPE_LEV, $.NUMBER_LEV, $.PERIOD_LEV);
                 _lev = made;
                 _lastLevTry = _frame;
@@ -136,10 +138,10 @@ class AntBridge {
         }
     }
 
-    //! Ligne d'instrumentation temporaire (la question ouverte du facteur
-    //! ~10, docs/HANDOFF-ANT-BRIDGE.md §11) : ce que le modèle contient et ce
-    //! que le pont a émis, à 30 s près, en face du .FIT de l'epix. Elle
-    //! repartira quand la réponse sera dans le journal.
+    //! Ligne d'instrumentation temporaire (la question ouverte de la réception,
+    //! docs/HANDOFF-ANT-BRIDGE.md §11) : ce que le modèle contient et ce
+    //! que le pont a émis, à $.HB_MS près (10 s pendant la campagne), en face
+    //! du .FIT de l'epix. Elle repartira quand la réponse sera dans le journal.
     private function _heartbeat() as Void {
         var now = System.getTimer();
         if (!$.AntSchedule.hbDue(now, _lastHbMs)) {
