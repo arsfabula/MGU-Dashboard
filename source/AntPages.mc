@@ -94,6 +94,17 @@ const PUMP_MIN_MS = 250;
 //! 1 Hz.  30 s avant la campagne de reception (sortie du 2026-11-27).
 const HB_MS = 10000;
 
+//! Banc de la phase E (docs/HANDOFF-ANT-BRIDGE.md §13), pas produit : wattage
+//! fixe posé sur la page 0x10 à la place de ce que dit le vélo.  -1 = éteint.
+//! Ce qui l'a demandé est mesuré le 2026-11-27 avec des numéros uniques : la
+//! montre ne voyait plus QUE notre pont (produit 21553, type 11 n° 4660), sa
+//! cadence suivait la nôtre à 1,04 et sans aucun trou sur 71 s, mais elle
+//! enregistrait 16-19 W là où nos octets portaient 40-80 W (rapport médian
+//! 0,24, corrélé 0,86).  Une valeur connue est la seule façon de séparer « la
+//! montre sait lire cette page » de « nos données varient et tombent à 0 ».
+//! À remettre à -1 dans le commit de dépouillement, avec HB_MS.
+const TEST_WATTS = 100;
+
 class AntPages {
     //! Common Page 16 (0x10) - Power Only, Table 8-1 : compteur d'événement sur
     //! 7 bits (bit 7 = Pedal Differentiation, non supporté), octet 2 réservé à

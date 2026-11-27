@@ -169,6 +169,15 @@ class AntBridge {
                 channelsOpen()
             ) + $.AntBridge.radioSuffix(bp, lev)
         );
+        // La fenêtre est lue : les watts agrégés repartent de zéro pour le
+        // prochain battement. Sans ça, la moyenne lue dans le journal serait
+        // celle de toute la sortie au lieu des 10 s qui viennent de s'écouler,
+        // et elle ne serait plus comparable aux 10 points du .FIT en face.  Les
+        // compteurs radio, eux, restent absolus : leurs taux se calculent hors
+        // de l'appareil, en différenciant deux lignes.
+        if (bp != null) {
+            bp.resetWattsStats();
+        }
     }
 
     public function stop() as Void {
@@ -223,6 +232,18 @@ class AntBridge {
         return value;
     }
 
+    //! Banc (voir $.TEST_WATTS) : une valeur fixe remplace ce que dit
+    //! le vélo.  Poser un wattage CONNU est la seule façon de juger la montre
+    //! sans la variation du vélo sous les pieds — la phase D a laissé le doute
+    //! entre « nos watts varient et tombent à 0 » et « la montre ne sait pas
+    //! lire nos watts ».  Le 0 est une constante qui compte ; seul -1 éteint.
+    public static function benchWatts(value as Number?, fixed as Number) as Number? {
+        if (fixed >= 0) {
+            return fixed;
+        }
+        return value;
+    }
+
     //! Mise en forme de la ligne d'état (voir _heartbeat) — pure, parce que
     //! c'est elle qui sera relue ligne à ligne contre le .FIT de la montre.
     //! « - » est un jamais-reçu, distinct d'un 0 que le vélo a réellement dit.
@@ -269,7 +290,7 @@ class AntBridge {
     //! retiré au temps d'enregistrement de l'appareil.
     private static function _rawOf(ch as AntChannel?) as String {
         if (ch == null) {
-            return " c=0,0,0,0,0,0,0,0 p=-";
+            return " c=0,0,0,0,0,0,0,0 p=- W=0,0,0/0";
         }
         var out = " c=";
         var codes = ch.rfCodeCounts();
@@ -279,7 +300,9 @@ class AntBridge {
             }
             out += codes[i].toString();
         }
-        return out + " p=" + AntChannel.pageHex(ch.lastPage());
+        return out + " p=" + AntChannel.pageHex(ch.lastPage())
+               + " W=" + ch.wattsSum().toString() + "," + ch.wattsMax().toString() + ","
+               + ch.wattsZero().toString() + "/" + ch.wattsFrames().toString();
     }
 
     private static function _radioOf(ch as AntChannel?) as String {
@@ -373,6 +396,9 @@ class AntBridge {
     //! Page principale Bicycle Power : la puissance « pédalier » du modèle
     //! (powerW, pas motorPowerW — Table 8-1 parle de la force appliquée aux
     //! pédales), la cadence, et notre cumul intégré depuis le dernier pas.
+    //! En banc ($.TEST_WATTS ≥ 0) le wattage posé est la constante du
+    //! banc, et le cumul s'intègre dessus : la page reste cohérente d'elle-même,
+    //! c'est ce qu'on demande à un capteur réel.
     private function emitBpPower(ch as AntChannel) as Void {
         var now = System.getTimer();
         var dt = now - _lastCumMs;
@@ -382,7 +408,8 @@ class AntBridge {
             dt = 0;
         }
         var fresh = isFresh();
-        var watts = $.AntBridge.gate(_model.powerW, fresh);
+        var watts = $.AntBridge.benchWatts($.AntBridge.gate(_model.powerW, fresh),
+                                          $.TEST_WATTS);
         _cumJoules = $.AntBridge.advanceCum(_cumJoules, watts, dt);
         var cadence = $.AntBridge.gate(_model.cadenceRpm, fresh);
         _bpEvent = (_bpEvent + 1) % 128;
@@ -413,6 +440,20 @@ function gateTest(logger as Test.Logger) as Boolean {
     // comparaison directe est le bon test ici de toute façon.
     Test.assertEqualMessage(true, $.AntBridge.gate(60, false) == null, "stale value is dropped to null");
     Test.assertEqualMessage(true, $.AntBridge.gate(null, true) == null, "null stays null either way");
+    return true;
+}
+
+(:test)
+function benchWattsTest(logger as Test.Logger) as Boolean {
+    // Banc de la phase E (docs/HANDOFF-ANT-BRIDGE.md §13) : poser une valeur
+    // CONNUE sur la radio, independante du velo.  Ce que la montre enregistre
+    // alors ne depend plus que du radio et d'elle.  Les trois formes comptent :
+    // la constante gagne, le 0 est une constante comme une autre (-1 est la
+    // seule valeur « éteint »), et éteint le gate garde la main sur le périmé.
+    Test.assertEqualMessage(100, $.AntBridge.benchWatts(40, 100), "the bench constant replaces what the bike says");
+    Test.assertEqualMessage(0, $.AntBridge.benchWatts(40, 0), "a constant 0 W is a constant, not off");
+    Test.assertEqualMessage(40, $.AntBridge.benchWatts(40, -1), "-1 is off, and is not a wattage");
+    Test.assertEqualMessage(true, $.AntBridge.benchWatts(null, -1) == null, "off, a stale value is still dropped");
     return true;
 }
 
@@ -499,14 +540,18 @@ function radioSuffixCarriesRawBytes(logger as Test.Logger) as Boolean {
     var s = $.AntBridge.radioSuffix(bp, null);
     Test.assertEqualMessage(true, s.find("c=0,0,0,2,0,0,0,0") >= 0, "the RF event codes, one per row");
     Test.assertEqualMessage(true, s.find("p=10.3f.ff.4c.bc.00.be.00") >= 0, "the bytes we handed the stack");
+    // La moyenne par intervalle, pas un echantillon : c'est la seule facon de
+    // comparer avec ce que la montre enregistre a 1 Hz sur la meme fenetre.
+    Test.assertEqualMessage(true, s.find(" W=190,190,0/1") >= 0,
+                            "watts summed, peak, zeros, frames — for the interval");
     // Rien jamais emis, rien jamais recu : des vides lisibles, pas des poubelles.
     var bare = new AntChannel("ANT BP", $.TYPE_BP, $.NUMBER_BP, $.PERIOD_BP);
     Test.assertEqualMessage(true, $.AntBridge.radioSuffix(bare, null).find("c=0,0,0,0,0,0,0,0 p=-") >= 0,
                             "no page yet prints a dash, never a fake page");
     var withLev = $.AntBridge.radioSuffix(bare, bare);
     var lvPart = withLev.substring(withLev.find(" lv"), withLev.length());
-    Test.assertEqualMessage(true, lvPart.find("p=") == null,
-                            "the page bytes are the BP question, not paid for twice");
+    Test.assertEqualMessage(true, lvPart.find("p=") == null && lvPart.find("W=") == null,
+                            "the raw watts are the BP question, not paid for twice");
     return true;
 }
 

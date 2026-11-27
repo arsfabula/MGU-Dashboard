@@ -45,6 +45,10 @@ class AntChannel {
     private var _foreign = 0 as Number;   // 0x40 d'une autre origine : page reçue sur notre canal
     private var _codes = [0, 0, 0, 0, 0, 0, 0, 0];  // un compteur par code d'événement RF
     private var _lastPage as Array<Number>? = null; // les octets remis à la pile, tels quels
+    private var _wSum = 0 as Number;      // watts réellement émis, agrégés depuis le dernier battement
+    private var _wMax = 0 as Number;
+    private var _wZero = 0 as Number;     // pages à 0 W : un récepteur peut les tenir pour une puissance de 0
+    private var _wFrames = 0 as Number;   // pages 0x10 réellement émises
     private var _stateCode = $.ST_CLOSED;
     private var _state = "CLOSED";
     private var _why = "";
@@ -189,6 +193,51 @@ class AntChannel {
     //! journal doit rester un zéro.
     public function rememberPage(page as Array<Number>) as Void {
         _lastPage = page;
+        // Et ses watts, agrégés sur la fenêtre qui s'écoulera jusqu'au prochain
+        // battement : somme, crête, pages à zéro, nombre de pages.  Un
+        // échantillon à 10 s ne répond pas à « la montre enregistre-t-elle la
+        // même moyenne que l'antenne porte » (mesuré le 2026-11-27 : 18 W du
+        // côté montre à l'instant où la page portait 80 W, sans aucun trou de
+        // réception sur 71 s).  Une moyenne par intervalle, si : c'est la même
+        // fenêtre que les points à 1 Hz du .FIT.  Seules les pages 0x10 sont
+        // comptées — sur une page LEV, les octets 6-7 portent une distance.
+        if (page != null && page.size() >= 8 && page[0] == 0x10) {
+            var w = page[6] | (page[7] << 8);
+            _wFrames++;
+            _wSum = _wSum + w;
+            if (w > _wMax) {
+                _wMax = w;
+            }
+            if (w == 0) {
+                _wZero++;
+            }
+        }
+    }
+
+    public function wattsSum() as Number {
+        return _wSum;
+    }
+
+    public function wattsMax() as Number {
+        return _wMax;
+    }
+
+    public function wattsZero() as Number {
+        return _wZero;
+    }
+
+    public function wattsFrames() as Number {
+        return _wFrames;
+    }
+
+    //! Fin de fenêtre : appelée par le battement qui vient de lire ces nombres
+    //! (voir AntBridge._heartbeat).  La somme, la crête, les zéros et le nombre
+    //! de pages n'ont de sens que sur la durée d'un battement.
+    public function resetWattsStats() as Void {
+        _wSum = 0;
+        _wMax = 0;
+        _wZero = 0;
+        _wFrames = 0;
     }
 
     public function lastPage() as Array<Number>? {
@@ -408,6 +457,35 @@ function rfCodeHistogramTest(logger as Test.Logger) as Boolean {
     Test.assertEqualMessage(1, c[5], "a third code, on its own row");
     Test.assertEqualMessage(1, c[7], "the closure has its own row");
     Test.assertEqualMessage(0, c[0], "a code never seen reads zero, never garbage");
+    return true;
+}
+
+(:test)
+function sentPageWattsStatsTest(logger as Test.Logger) as Boolean {
+    // Ce que l'antenne a VRAIMENT porté en watts sur la fenêtre qui vient de
+    // s'écouler : somme, crête, et les pages à zéro.  La phase D du 2026-11-27
+    // a mesuré la montre à 18 W a l'instant ou notre page portait 80 W (et 13 W
+    // de médiane pour 40-110 W émis), avec une cadence fidele a 1,04 et une
+    // reception SANS TROU (fitgap : 71 s continues).  Un echantillon de 10 s ne
+    // peut pas repondre a « la montre enregistre-t-elle la meme moyenne que
+    // l'antenne porte » : il faut la moyenne par intervalle, des deux cotes.
+    var ch = new AntChannel("CH", $.TYPE_BP, $.NUMBER_BP, $.PERIOD_BP);
+    ch.rememberPage($.AntPages.bpPowerPage(1, 70, 100, 80));
+    ch.rememberPage($.AntPages.bpPowerPage(2, 0, 100, 0));
+    ch.rememberPage($.AntPages.bpPowerPage(3, 80, 200, 120));
+    // Une page LEV n'est pas une page de puissance : ses octets 6-7 portent une
+    // distance, et les compter fausserait la moyenne de ce que nous émettons.
+    ch.rememberPage($.AntPages.levBatteryStatePage(90, 40, 3, 100));
+    Test.assertEqualMessage(3, ch.wattsFrames(), "the power pages, and only them");
+    Test.assertEqualMessage(200, ch.wattsSum(), "the watts we put on the wire, summed");
+    Test.assertEqualMessage(120, ch.wattsMax(), "the peak we claimed");
+    Test.assertEqualMessage(1, ch.wattsZero(), "the zeros a receiver may be averaging in");
+    // Fenêtre, pas cumul : le battement qui vient de lire ces nombres doit les
+    // remettre à zéro, sinon la moyenne lue serait celle de toute la sortie et
+    // ne correspondrait plus aux 10 s de .FIT en face.
+    ch.resetWattsStats();
+    Test.assertEqualMessage(0, ch.wattsFrames() + ch.wattsSum() + ch.wattsMax() + ch.wattsZero(),
+                            "the window restarts after each heartbeat");
     return true;
 }
 

@@ -610,3 +610,91 @@ Effet de bord à prévenir chez l'utilisateur : changer les numéros **casse l'a
 l'epix (les capteurs 252/253 déjà connus). Il faudra re-appairer, et le dire dans la notice si le
 changement est gardé.
 
+**Corrigé par la mesure du même jour (§13)** : le paragraphes ci-dessus appelait « preuve » l'événement
+RF code 3 portant l'identifiant étendu `0x02185190` et les messages `4e`/`41`/`51` sur nos canaux. Ce
+n'en est pas une : avec des numéros uniques, ces compteurs suivent nos propres émissions à 1:1. Le
+tableau des trois issues ci-dessus garde sa valeur (c'est le troisième cas qui s'est produit), mais
+l'hypothèse « un tiers émetteur occupe nos canaux » est **morte**, et `rd`/`rf` ne sont plus à lire.
+
+## 13. Phase D mesurée (17:10:34, 91 s au poignet) : la puissance arrive, atténuée
+
+L'utilisateur a re-appairé l'epix (type 11 n° 4660, type 20 n° 4661) et roulé deux minutes. Journal
+copié en cours de phase : `ebike-sandbox/t1-bikepower/logs/v0.1.2-phaseD-MGUDASH.TXT` (4 896 B, 28
+lignes `HB`, un redémarrage de la ligne de données) ; `.FIT` de la montre `25216906881_ACTIVITY.fit`
+et celui de l'Edge `2026-11-27-17-10-34-edge.fit`.
+
+**1. Le troisième cas du tableau est celui mesuré.** `bp n=458` pour `rd=466` et `lv n=413` pour
+`rd=421` : une page « reçue » par page émise, à 4,05 trames/s, sur les deux canaux, avec nos numéros
+propres. Et `c=0,0,0,rf,0,0,0,0` : un seul code d'événement RF, jamais le 7 (canal fermé). Avec des
+numéros uniques, le seul maître du canal est nous — donc ces compteurs sont la **recopie par la pile de
+nos propres émissions** (la pile rend `RESPONSE_CODE_RX_ON`, demandé à l'ouverture du canal). Ils ne
+disent plus rien de la réception : **arrêter de lire `rd` et `rf`**, ils sont saturés par construction.
+C'est cohérent avec A/C : les trois phases étaient radio-identiques parce qu'elles mesuraient la même
+chose, notre propre trafic.
+
+**2. La montre ne voit que nous.** `fitdevs.py` sur le `.FIT` de l'epix : `type=11(BicyclePower)
+id=4660 product=21553` et `type=20(LEV) id=4661 product=21553`, `source=1` (canal assigné). Aucun autre
+émetteur de puissance dans la session. Le nombre d'appareil n'est pour rien dans la puissance.
+
+**3. La réception est pleine, la cadence est juste, les watts sont atténués.** `fitgap.py` : 71 s
+continues de données capteur, aucun trou. La cale est prise sur la cadence, et elle est exacte (±1
+tr/min) :
+
+| heure montre | ce que nos octets portaient (`p=`) | ce que la montre a enregistré |
+|---|---|---|
+| 16:10:40 | cad 0, 0 W | cad 0, 0 W |
+| 16:10:50 | cad 79, **40 W** | cad 79, **16 W** |
+| 16:11:00 | cad 85, **60 W** | cad 84, **19 W** |
+| 16:11:10 | cad 77, **80 W** | cad 77, **18 W** |
+
+`hbvsfit.py` sur la fenêtre : cadence rapport médian **1,04** (corr 0,995), puissance rapport médian
+**0,24** (0,13 à 0,60), corr 0,86 ; la montre est à 13 W médiane / 50 W de crête là où la page va de
+0 à 190 W. Les octets sont conformes à la table 8‑1, vérifiés octet par octet : page 0x10, compteur
+d'événements qui avance bien au rythme de la radio (≈4/s, masqué 0x7F), `0xFF` au calibrage, cadence
+à l'octet 3, cumul u16 petit boutien aux octets 4‑5, puissance instantanée aux 6‑7. Le compteur
+cumulé, lui, est ignoré par le récepteur (déjà su, §4).
+
+**4. Ce qui est fermé, définitivement.** Encodage de la page (au-dessus) ; pression RF et distance
+(A/C/D radio-identiques) ; partage des numéros avec le vélo (D) ; canal et profil de la montre (la
+cadence passe par le même canal, à 1,04) ; trous de réception (`fitgap`, 71 s pleines) ; un facteur
+d'échelle fixe (le rapport bouge, 0,13 à 0,60).
+
+**5. La question qui reste, et ses deux seuls candidats.** Soit nos pages portent beaucoup de zéros et
+la montre les moyenne (le `gate` rend `null` → 0 W quand la trame BLE a plus de `STALE_MS`, et le
+profil n'a pas de marqueur invalide pour la puissance : c'est un choix assumé, `bpPowerPageInvalidTest`) ;
+soit la montre ne garde qu'une fraction de nos pages et remplit le reste à zéro — ce que ferait attendre
+un rapport voisin de 1/4, la fraction que la montre laisserait passer sur une émission à 4,05/s. Le
+rapport 0,24 est exactement cette valeur, et c'est la raison pour laquelle la phase précédente ne peut
+pas trancher : nos watts varient et tombent à 0 en même temps.
+
+### Ce qui a été ajouté pour répondre (monté, md5 `4144EB4B21D6B4B121F65DDF6CBF9126`)
+
+- **`W=` par fenêtre, sur le canal BP seulement** (`AntChannel.rememberPage`/`watts*`/
+  `resetWattsStats`) : somme, crête, nombre de pages à 0 W et nombre de pages 0x10 réellement posées,
+  sur les 10 s qui viennent de s'écouler — la même fenêtre que les 10 points du `.FIT`. Un échantillon
+  à 10 s ne répond pas à « la montre enregistre-t-elle la moyenne que l'antenne porte » ; une moyenne
+  par intervalle, si. Le battement remet la fenêtre à zéro après lecture ; les compteurs radio restent
+  absolus. `hbparse.py` a une colonne « antenne: moyenne crête zéros nfr ». Ligne mesurée par les
+  tests : `HBLEN 140` sans page, `HBLENPAGE 166` avec (5 ko ≈ 30 lignes ≈ 5 min).
+- **`$.TEST_WATTS` (banc, phase E)** : un wattage fixe posé sur la page 0x10 à la place de ce que dit
+  le vélo (`AntBridge.benchWatts`, `TEST_WATTS = 100` dans la monture, `-1` = éteint). Le 0 est une
+  constante qui compte ; seul `-1` éteint. Le cumul en joules s'intègre sur la valeur posée, la page
+  reste cohérente d'elle-même.
+
+### Phase E — la même page, avec une valeur que nous connaissons
+
+Rien de neuf à faire sur la montre (l'appairage 4660/4661 est en place) : monter, rouler deux minutes
+au poignet, noter l'heure, **copier le journal pendant la phase**. La page portée sera 100 W à chaque
+trame, quel que soit le vélo ; l'edge affichera de son côté les watts réels du vélo — c'est voulu, la
+seule grandeur qui compte est le nombre sur la montre.
+
+| ce que la montre afficherait/enregistrerait | ce que ce serait | ce qu'on ferait |
+|---|---|---|
+| ~100 W | le radio et la montre savent lire notre page ; l'atténuation vient de **nos** zéros | regarder `W=` (fraction de pages à 0 W) et le `gate` : rendre l'absence invalide plutôt que 0 W, ou tenir la dernière valeur |
+| ~25 W (≈100/4) | la montre ne garde qu'une fraction de nos trames et remplit le reste à zéro | allonger `PERIOD_BP` (1 Hz) à volume de données égal : si le rapport monte vers 1, c'est le devoir de cycle d'émission, et le produit doit émettre moins, pas plus vite |
+| 0 W, ou rien | la page n'est pas lue du tout pour la puissance (contredit la corr 0,86, mais le test est là) | chercher du côté de la pile radio de la montre : pages communes manquantes (0x06 Identifiant de canal de diffusion), type de capteur |
+
+Budget mesuré de cette monture : enduro **35 937 octets** pour 32 768 (les compteurs `W=` et le banc
+coûtent 636 octets). Le commit de dépouillement doit donc rendre **3 169 octets**, et remettre
+`TEST_WATTS = -1` et `HB_MS` à sa valeur de produit.
+
