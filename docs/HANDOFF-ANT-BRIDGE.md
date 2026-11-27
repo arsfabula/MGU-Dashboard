@@ -652,7 +652,9 @@ tr/min) :
 0 à 190 W. Les octets sont conformes à la table 8‑1, vérifiés octet par octet : page 0x10, compteur
 d'événements qui avance bien au rythme de la radio (≈4/s, masqué 0x7F), `0xFF` au calibrage, cadence
 à l'octet 3, cumul u16 petit boutien aux octets 4‑5, puissance instantanée aux 6‑7. Le compteur
-cumulé, lui, est ignoré par le récepteur (déjà su, §4).
+cumulé, lui, est ignoré par le récepteur (déjà su, §4). **— Cette lecture de la cadence est annulée
+par §14** : la montre tenait la cadence du vélo par son propre lien ANT, la ressemblance ne prouvait
+pas que nos trames étaient lues.
 
 **4. Ce qui est fermé, définitivement.** Encodage de la page (au-dessus) ; pression RF et distance
 (A/C/D radio-identiques) ; partage des numéros avec le vélo (D) ; canal et profil de la montre (la
@@ -697,4 +699,58 @@ seule grandeur qui compte est le nombre sur la montre.
 Budget mesuré de cette monture : enduro **35 937 octets** pour 32 768 (les compteurs `W=` et le banc
 coûtent 636 octets). Le commit de dépouillement doit donc rendre **3 169 octets**, et remettre
 `TEST_WATTS = -1` et `HB_MS` à sa valeur de produit.
+
+## 14. Phase E mesurée (18:04:53, 80 s) : nos watts ne sont pas dans l'enregistrement
+
+Monture md5 `4144EB4B21D6B4B121F65DDF6CBF9126` (`TEST_WATTS = 100`), appairage 4660/4661 en place.
+Journal `v0.1.2-phaseE-MGUDASH.TXT` (17 lignes `HB`, un redémarrage), `.FIT` de l'epix
+`25217430753_ACTIVITY.fit`, `.FIT` de l'Edge `25217514753_ACTIVITY.fit` (le fichier de l'Edge ne
+contient aucun `device_info` de notre pont : l'Edge enregistre l'activité, pas ce qu'il émet).
+
+**1. Ce que l'antenne a réellement porté — les compteurs ne laissent aucune place au doute.**
+`W=5100,100,0/51`, `W=2300,100,0/23`, `W=1400,100,0/14`, `W=2400,100,0/24` : 100 W sur **chaque**
+page 0x10, jamais un zéro, crête 100. Les octets le confirment, `p=10.51.ff.00.e1.2a.64.00` :
+octets 6-7 = `0x0064` = 100 W, octets 4-5 = le cumul qui avance de 94 J/s (100 W intégrés, cohérent).
+Et **l'octet 3, la cadence, vaut `0x00`** sur toute la phase : le modèle de l'Edge disait
+`w=0 cad=0` avec `age=2-5 ms` (les trames BLE arrivaient, et disaient zéro).
+
+**2. Ce que la montre a enregistré — aucune trace de 100.** 80 points à 1 Hz : `power` minimum 8,
+médiane 19, moyenne 23, maximum 84 ; `cadence` de 0 à 91 tr/min. Deux mesures croisées, par
+`tools/powerwho.py` : le champ `accumulated_power` du `.FIT` avance de **exactement la valeur du champ
+`power` de ce point** (48 → 96 → 147 → 200, soit +48, +51, +53, +53 J) — c'est l'intégrale que la
+montre fait d'elle-même, pas notre cumul, qui avançait à 94 J/s. Et la cadence enregistrée est
+non nulle alors que notre page portait 0.
+
+**3. Attribution — c'est le point qui manquait.** Les enregistrements 1 Hz ne portent **aucun** index
+de capteur (0 sur 80 vérifié), donc « qui a fourni ce champ » ne se lit pas dans le fichier :
+l'attribution se fait par la structure des valeurs, et elle est nette. Le `.FIT` déclare un second
+capteur, `type=10(RearDrive)` (`source=5`, déjà appairé à la montre) : c'est le système eBike du vélo
+lui-même, qui diffuse sa propre cadence et sa propre puissance. Nos `device_info` sont bien là
+(`product=21553`, `id=4660` et `4661`, dont un `type=11` sans numéro d'appareil renseigné) — **le pont
+est vu, ses valeurs ne sont pas utilisées**.
+
+**4. Ce que j'avais affirmé à tort, et qui est annulé.** « La cadence passe fidèlement, rapport 1,04 »
+ne prouvait rien : en phase D la cadence de notre modèle venait du vélo, et la montre lisait la
+cadence du même vélo par son propre lien ANT. Les deux correspondre était attendu. Le « rapport 0,24
+sur la puissance » comparait donc **deux grandeurs différentes du même vélo** (ce que le FD6D nous dit
+par BLE, affiché sur l'Edge, contre ce que le système eBike diffuse lui-même, enregistré par la
+montre) — pas notre émission. La phase A à C, la phase D et la phase E convergent : l'émission est
+juste, conforme à la table 8-1, sans trou ; c'est l'usage que la montre en fait qui est en cause.
+
+**5. Les deux tests qui restent, dans l'ordre de coût.** (a) sans toucher au code : sur l'epix,
+supprimer/désassigner le capteur du vélo (`type=10`, « Rear Drive »/système eBike) en gardant le nôtre,
+2 min avec `TEST_WATTS = 100` — si l'enregistrement devient plat à 100 W, la chaîne est prouvée de
+bout en bout et l'écart edge/montre est un conflit de sources, pas une perte radio. (b) si (a) n'est
+pas faisable, la suggestion de l'utilisateur : mode démo, vélo hors tension (plus de BLE et plus de
+diffusion eBike, un seul émetteur). Ce (b) demande deux changements de code : le pont est
+**exclu** en mode démo par conception (`EbikeField._ensureMode`, « le démo pose lastUpdate à chaque
+tick, donc un pont laissé vivant rediffuserait à l'antenne des valeurs fabriquées comme si c'étaient
+celles du vélo »), et `isFresh()` exige `_model.connected`, faux en démo — donc les pages de démo
+partiraient à 0 W. À traiter comme banc, avec tests.
+
+**6. Ce que la phase E ouvre pour le produit** (à mesurer après, pas avant) : la valeur que nous
+affichons et diffusons (`Sigma.parseDrive`, octets 6-7 de RX1) n'est pas la même grandeur que celle
+que le système eBike enregistre comme puissance. Phase D, à instants appariés : nous 40-80 W, la
+montre 16-19 W. Quand la chaîne sera retenue par la montre, il faudra décider laquelle des deux le
+champ `power` de notre page doit porter.
 
