@@ -99,6 +99,11 @@ class AntBridge {
         if (bp == null) {
             return;
         }
+        //! L'état d'abord : la ligne HB doit être journalisée MEME quand
+        //! aucun canal n'est accordé (c'est justement le cas à instrumenter —
+        //! sans elle, « pont sans permission » et « pont muet » sont
+        //! indiscernables dans le journal).
+        _heartbeat();
         if (bp.isOpen()) {
             sendNext(bp, true);
         } else if ($.AntSchedule.retryDue(_frame, _lastBpTry)) {
@@ -129,7 +134,6 @@ class AntBridge {
                 startBurst(lev, false);
             }
         }
-        _heartbeat();
     }
 
     //! Ligne d'instrumentation temporaire (la question ouverte du facteur

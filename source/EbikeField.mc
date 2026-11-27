@@ -109,6 +109,18 @@ class EbikeDataField extends WatchUi.DataField {
             if (ble != null && ble.isActive()) {
                 ble.stop();
             }
+            //! Demo et pont exclus, même règle que getInitialView : le démo
+            //! pose lastUpdate à chaque tick, donc un pont laissé vivant
+            //! rediffuserait à l'antenne des valeurs fabriquées comme si
+            //! c'étaient celles du vélo.
+            var dbridge = _bridge;
+            if (dbridge != null) {
+                dbridge.stop();
+                _bridge = null;
+                if (ble != null) {
+                    ble.setBridge(null);
+                }
+            }
         } else {
             _demo = null;
             if (ble == null) {
@@ -117,6 +129,17 @@ class EbikeDataField extends WatchUi.DataField {
             }
             if (ble != null && !ble.isActive()) {
                 ble.startScan();
+            }
+            //! Sortie de démo à chaud : le pont doit repartir avec l'écran,
+            //! sinon l'ANT+ reste silencieux toute la sortie (la signature
+            //! « capteurs introuvables »). stop() est idempotent, et
+            //! startBridge n'est pas atteignable ici : le champ est
+            //! proprietaire de son pont quand l'app ne lui en a pas donné un.
+            if (_bridge == null && ble != null && EbikeConfig.isBridgeEnabled()) {
+                var mb = new AntBridge(_model);
+                _bridge = mb;
+                ble.setBridge(mb);
+                mb.start();
             }
         }
         return demoMode;
@@ -784,13 +807,19 @@ class EbikeField extends Application.AppBase {
             //! attach and start on the way in, the demo branch stops it on
             //! the way out. Same instance otherwise - never a second set of
             //! ANT channels.
-            if (_bridge == null && ble != null) {
+            var cur = _bridge;
+            if (cur == null && ble != null) {
                 startBridge(model, ble);
-            } else {
-                var keep = _bridge;
-                if (keep != null && ble != null) {
-                    ble.setBridge(keep);
+            } else if (cur != null && !EbikeConfig.isBridgeEnabled()) {
+                //! Le reglage vient d'etre coupe : l'air doit suivre le reglage
+                //! a ce moment-la, pas a l'arret de l'activite.
+                cur.stop();
+                _bridge = null;
+                if (ble != null) {
+                    ble.setBridge(null);
                 }
+            } else if (cur != null && ble != null) {
+                ble.setBridge(cur);
             }
         }
         return [new $.EbikeDataField(model, _ble, _demo, _bridge)];
