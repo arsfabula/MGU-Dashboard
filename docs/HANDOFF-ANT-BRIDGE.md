@@ -303,6 +303,12 @@ sera retirée après la campagne**, ce paragraphe avec elle.
 - ~~`EVT mid=<id> <octets hex>`~~ — retiré pour la campagne : ces lignes disaient déjà tout des
   trois formes ci-dessus et consommaient l'essentiel des 5 ko du journal, qui tourne en `.BAK`.
   Les compteurs les remplacent exactement, en 60 octets par battement.
+- **Budget, mesuré** : une ligne `HB` complète, suffixes compris, fait **108 octets** (mesuré par
+  le test `radioSuffixCarriesPerChannelCounters`, qui l'affiche), soit ~2,7 ko pour une épreuve de
+  4 minutes à 10 s — un seul fichier `MGUDASH.TXT`, sans rotation. Un fichier de 5 ko tient
+  ~46 lignes (~8 min d'enregistrement), les deux fichiers ~15 min : au-delà, le début de la
+  sortie est perdu. C'est la raison pour laquelle le journal doit être copié **après chaque
+  phase** de la campagne, et non à la fin.
 - `BLE UP` / `BLE DOWN` — les transitions du lien BLE, là où `_model.connected` bascule. La
   sortie 2 n'avait aucune de ces lignes : « le lien était-il encore ouvert à 10:36 ? » se lira.
 

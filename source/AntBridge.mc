@@ -446,6 +446,7 @@ function radioSuffixCarriesPerChannelCounters(logger as Test.Logger) as Boolean 
     // Budget : le journal de l'appareil fait ~5 ko et tourne.  Une ligne par
     // battement de 10 s sur 8 minutes doit tenir dans les deux fichiers.
     var line = $.AntBridge.hbLine(300, 600, 120, 180, 95, 240, 1200, 2) + $.AntBridge.radioSuffix(bp, lev);
+    System.println("HBLEN " + line.length());
     Test.assertEqualMessage(true, line.length() < 200, "one heartbeat line stays far under the journal budget");
     return true;
 }

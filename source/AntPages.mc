@@ -349,13 +349,6 @@ class AntSchedule {
     //! C'est la réponse la plus fréquente du radio — elle ne doit pas
     //! inonder le journal ; la fermeture (code 7) a son propre chemin, et
     //! tout le reste est une surprise à lire.
-    public static function isTxAck(messageId as Number?, payload as Array<Number>) as Boolean {
-        if (messageId == null || messageId != 0x40) {
-            return false;
-        }
-        return payload.size() > 1 && payload[0] == 0x01 && payload[1] == 1;
-    }
-
     //! Le code de l'evenement RF d'une reponse du radio : 0x40 taggee 0x01,
     //! sinon null.  Le code 1 confirme l'emission, le 7 ferme le canal (deja
     //! traite par channelClosed), le 3 est celui que le journal de la sortie du
@@ -690,29 +683,15 @@ function hbDueTest(logger as Test.Logger) as Boolean {
 }
 
 (:test)
-function txAckTest(logger as Test.Logger) as Boolean {
-    // L'accuse d'emission (le radio qui confirme la page) n'est pas une
-    // transition et ne doit pas consumer le budget du journal. Trames relevees
-    // au banc : 0x40 [0x01, code] - code 1 = ACK, 7 = CHANNEL_CLOSED (deja
-    // traite par channelClosed). Tout ce qui n'est ni l'un ni l'autre est une
-    // surprise radio : c'est elle qu'on veut lire pendant la sortie.
-    Test.assertEqualMessage(true, $.AntSchedule.isTxAck(0x40, [0x01, 1, 0x46]), "sent, confirmed");
-    Test.assertEqualMessage(false, $.AntSchedule.isTxAck(0x40, [0x01, 7, 0x46]), "the closure is not an ack");
-    Test.assertEqualMessage(false, $.AntSchedule.isTxAck(0x40, [0x46, 1]), "no RF-event tag, not an ack");
-    Test.assertEqualMessage(false, $.AntSchedule.isTxAck(0x02, [0x01, 1]), "config grant, not a tx ack");
-    Test.assertEqualMessage(false, $.AntSchedule.isTxAck(null, [0x01, 1]), "no id, not an ack");
-    Test.assertEqualMessage(false, $.AntSchedule.isTxAck(0x40, []), "empty payload, not an ack");
-    return true;
-}
-
-(:test)
 function rfEventClassificationTest(logger as Test.Logger) as Boolean {
-    // Les compteurs du pont (AntChannel.tally) trient les trames du radio avec
-    // ces deux predicats.  Trames relevees dans le journal de la sortie du
-    // 2026-11-27 (v0.1.1-EDGE4-MGUDASH.*) : 01 01 = confirme, 01 07 = ferme
-    // par la pile, 01 03 = l'evenement vu 116 fois sur le canal BP et 61 sur
-    // le LEV.  Les pages 0x4E (LEV Main) et 0x41 (Extended ID) ne sont jamais
-    // emises par nous : les lire sur notre canal, c'est un autre emetteur.
+    // Ce que la pile radio répond à NOS trames, et rien d'autre.  Ces formes
+    // sont les trames relevées dans le journal de la sortie du 2026-11-27
+    // (v0.1.1-EDGE4-MGUDASH.*), pas des formes inventées : 01 01 = la page est
+    // confirmée par un pair, 01 07 = canal fermé par la pile (déjà traité par
+    // channelClosed), 01 03 = l'événement vu 116 fois sur le canal BP et 61
+    // fois sur le LEV.  Les pages 0x4E (LEV Main) et 0x41 (Extended ID) ne
+    // sont jamais émises par nous : les lire sur notre canal, c'est un autre
+    // émetteur qui occupe le RF 57 avec nous.
     Test.assertEqualMessage(1, $.AntSchedule.rfEventCode(0x40, [0x01, 1, 0x46]), "transmit confirmed");
     Test.assertEqualMessage(7, $.AntSchedule.rfEventCode(0x40, [0x01, 7, 0x46]), "stack closed the channel");
     Test.assertEqualMessage(3, $.AntSchedule.rfEventCode(0x40, [0x01, 3, 0x00, 0x00, 0x90, 0x51, 0x18, 0x02]),
