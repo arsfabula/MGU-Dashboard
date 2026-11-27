@@ -18,6 +18,13 @@ example `%TEMP%\opencode\`): `*.prg`, `*.iq` and `bin/` are already ignored by
 `.gitignore`, so no build output is ever committed, and no `.prg` on disk is a
 reference for anything.
 
+A `.prg` carries the resource set of the device it was built for, so **it only
+starts on that device**: measured on 2026-11-27, a `.prg` built with
+`-d epix2pro51mm` was sideloaded onto the Edge and the field simply never
+started — no error anywhere, only the journal left by the previous run on the
+device. The sideloaded campaign build is `-d edgeexplore` (the device that hosts
+the field); the epix only receives ANT+ and records, it does not run the field.
+
 Build with the SDK referenced in `docs/HANDOFF-NOUVELLE-SESSION.md` §1 (currently
 `connectiq-sdk-win-9.3.0-2026-10-20-95888f262`). Measured sizes only compare at
 the same SDK version — changing SDK shifts them (~200 B here).
@@ -26,3 +33,19 @@ the same SDK version — changing SDK shifts them (~200 B here).
 
 For the simulator, use `.iq` builds. The `.iq` files in `bin/` are for that
 purpose.
+
+`monkeydo` does not start the simulator: start `bin\simulator.exe`, wait ~25 s,
+then run it. And for a **data field**, the simulator needs an activity session
+already running with the field on screen: measured on 2026-11-27, pushing a data
+field to a freshly started simulator hung for more than 10 minutes and produced
+no output at all, while the same push against a simulator with an activity
+started ran immediately. Until that session exists, the simulator keeps executing
+the program it installed earlier, so test results and journal lines describe that
+older build — check with a marker only the new build can print (a renamed test,
+or a value of a changed constant in a log line) before believing a `PASSED`.
+
+What the simulator's ANT layer does and does not show: it opens channels and runs
+the page builders, so `TRY`/`OPEN` lines, page bytes and the emitted values are
+real; it never reports a transmission confirmation or a receive event
+(`ack=0 rf=0 rd=0` on every line), so it says nothing about what a receiver
+hears.

@@ -860,6 +860,41 @@ pont trace chaque ouverture (`ANT BP TRY dn=… dt=11` puis `ANT LEV TRY dn=… 
 un compteur figé ⇒ le runtime refuse deux maîtres au même numéro : c'est un **résultat**, pas un bug à
 poursuivre, et il vaudrait mieux revenir à deux identités et chercher ailleurs.
 
+### Déjà répondu sur le banc simulateur (20:2x, monture 4661/4661)
+
+L'utilisateur a lancé l'activité dans le simulateur et le champ a démarré, avec la monture courante —
+c'est donc le code courant qui tourne (`dn=4661` n'existe que dans celui-là), et la première question
+ci-dessus est réglée :
+
+```
+ANT BP TRY dn=4661 dt=11 per=8182 tt=5 rf=57   → ANT BP OPEN n=0 f=0 a=1
+ANT LEV TRY dn=4661 dt=20 per=8192 tt=5 rf=57  → ANT LEV OPEN n=0 f=0 a=1
+HB t=20 … sent=17 open=2 bp n=8  p=10.16.ff.ff.89.07.64.00 W=800,100,0/8  lv n=9
+HB t=30 … sent=37 open=2 bp n=18 p=10.20.ff.ff.71.0b.64.00 W=1000,100,0/10 lv n=19
+```
+
+- **Deux maîtres au même numéro sont acceptés** dès que le type d'appareil diffère : `open=2`, et les
+  deux compteurs avancent (`bp n` 8 → 18, `lv n` 9 → 19). Le risque introduit par la phase F tombe.
+- Les octets sont exactement la table 8-1 : `10` = page 0x10, `16`/`20` = compteur d'événements,
+  `ff` = calibrage inconnu, `ff` = **cadence invalide** (`rx1=0`, `age=2147483647` : aucun lien BLE,
+  la bicyclette est hors tension), `89.07` = cumul 1929, puis `71.0b` = 2929 — soit **+1000 J pour
+  10 trames**, exactement 100 J par trame — et `64.00` = 100 W. Les compteurs `W=` le confirment
+  (`W=1000,100,0/10` : somme 1000, crête 100, aucun zéro, 10 trames).
+- Ce que le simulateur ne peut pas dire : `ack=0 rf=0 rd=0` sur toutes les lignes. Sa couche ANT ne
+  confirme aucune émission et ne rapporte aucun événement de réception ; **rien ici ne parle de ce
+  qu'un récepteur entend**. Le banc valide la fabrique des trames, pas la radio.
+- Effet de bord utile, à garder en tête pour la phase F sur l'appareil : avec `TEST_WATTS = 100`, le
+  banc écrase la fraîcheur du modèle — le pont diffuse 100 W même avec `rx1=0` et un âge maximum. C'est
+  voulu pour la mesure, et c'est pour cela que la cadence part en `0xFF` (invalide) plutôt qu'en zéro.
+
+### Une monture pour le mauvais appareil (ce qui a fait « le DF ne démarre pas » sur l'Edge)
+
+La première monture de la phase F avait été construite avec `-d epix2pro51mm` : un `.prg` ne démarre
+que sur l'appareil pour lequel il est bâti, et c'est l'**Edge** qui porte le champ (l'epix ne fait que
+recevoir et enregistrer). Rien d'anormal n'apparaissait, le journal affiché était celui de la phase E.
+Règle écrite dans `docs/BUILD.md`. La monture courante est `-d edgeexplore`, 166 076 octets, md5
+`19690928FE02FAF626CCCC3709EC2F66`, journal vidé sur l'appareil.
+
 | ce que le `.FIT` montrerait | ce que ce serait | ce qu'on ferait |
 |---|---|---|
 | `power` plat à 100 W, `cadence` à 0 | l'identité commune est ce qui débloque le canal de puissance : une activité e-bike ne prend la puissance que sur le canal du système e-bike | garder l'identité unique (produit), retirer le banc ; la question de la grandeur (§14.6) vient ensuite |
@@ -887,8 +922,10 @@ Le simulateur gardait installée la copie poussée à **17:38** (`…\com.garmin
 EBIKE-T1.PRG`) et n'installait pas les fichiers poussés ensuite. Ce qui n'a **pas** suffi à le faire
 changer : redémarrer `simulator.exe`, vider le répertoire d'échange `GARMIN\APPS\*.iq`, pousser sous le
 même nom de fichier (`EBIKE-T1.iq`), changer la version de l'application dans `manifest.xml`
-(0.1.1 → 0.1.9). Tentative en cours avec un simulateur relancé à froid : la poussée reste bloquée plus
-de 600 s (un champ de données attend un écran actif dans le simulateur).
+(0.1.1 → 0.1.9). La raison a été trouvée ensuite : **le simulateur n'accepte un champ de données que
+s'il y a déjà une session d'activité en cours** — sans elle, la poussée bloque plus de 600 s sans aucune
+sortie ; avec elle, le même build s'exécute immédiatement (le journal de §16 ci-dessus porte
+`dn=4661`, valeur qui n'existe que dans le code courant). Règle reportée dans `docs/BUILD.md`.
 
 **Règle pour la suite.** Deux vérifications avant de croire un `PASSED` : (a) pousser un build où un
 test a été **renommé** et vérifier que c'est le nouveau nom qui s'exécute ; (b) la sémantique réelle des
