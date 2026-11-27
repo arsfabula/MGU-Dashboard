@@ -10,10 +10,15 @@ import Toybox.Test;
 //!
 //! Deux règles mesurées sur l'appareil, rappelées ici parce qu'elles décident
 //! de toute la forme :
-//!  - le pompage est l'arrivée des trames BLE (onBleFrame, branché dans
-//!    BleManager.onCharacteristicChanged).  Le dessin du champ de données
-//!    s'arrête écran éteint — PUMP GAP mesurés jusqu'à 43 s — tandis que le
-//!    BLE continue ; Toybox.Timer n'existe pas pour une app de champ de données.
+//!  - le pompage a DEUX sources et la garde PUMP_MIN_MS les partage :
+//!    l'arrivée des trames BLE (onBleFrame, branché dans
+//!    BleManager.onCharacteristicChanged) — 5,75/s mesuré en roue, mais ~0,4/s
+//!    quand la bicyclette est immobile (pitfall 26) ; et le cycle de dessin du
+//!    champ (onIdleBeat) — ~1/s écran allumé, rien écran éteint mais alors le
+//!    BLE coule.  Chacune seule a manqué : l'écran éteint sans le BLE (PUMP
+//!    GAP mesurés jusqu'à 43 s), le vélo muet sans le dessin (sortie n° 2,
+//!    10:36 — le LEV n'était même plus demandé).  Toybox.Timer n'existe pas
+//!    pour une app de champ de données.
 //!  - la première trame après CHAQUE ouverture (ou réouverture) est la page
 //!    fabricant, la seconde la page produit : un récepteur fige au démarrage
 //!    de son activité ce qu'il enregistre (sortie n° 2 du banc).  D'où la
@@ -34,6 +39,7 @@ class AntBridge {
     private var _bp as AntChannel? = null;
     private var _lev as AntChannel? = null;
     private var _frame = 0 as Number;
+    private var _lastBeatMs = 0 as Number;
     private var _lastBpTry = 0 as Number;
     private var _lastLevTry = 0 as Number;
     private var _bpRank = 0 as Number;
@@ -59,11 +65,33 @@ class AntBridge {
         }
     }
 
-    //! Une trame BLE est arrivée : c'est le seul battement du pont.  Un canal
-    //! ouvert émet la page que son calendrier réclame ; un canal fermé se
-    //! retente au rythme du calendrier de réessai, jamais à chaque trame.
+    //! Une trame BLE est arrivée : première source du battement, à son débit
+    //! réel (5,75/s mesuré en roue) — jamais ralentie par la garde.
     public function onBleFrame() as Void {
+        _lastBeatMs = System.getTimer();
         _frame++;
+        beat();
+    }
+
+    //! Seconde source : le cycle de dessin du champ, quand le vélo ne notifie
+    //! plus (~0,4/s mesuré à l'arrêt — pitfall 26). Sans elle, un pont pomé
+    //! par les seules trames BLE ne publie plus que sa salve de démarrage et
+    //! le canal LEV n'est jamais demandé : c'est le « capteurs introuvables
+    //! tant que l'Edge ne redémarre pas » de la sortie n° 2. L'horloge vient
+    //! de l'appelant (le dessin l'a déjà) : le test est déterministe.
+    public function onIdleBeat(now as Number) as Void {
+        if (!$.AntSchedule.pumpDue(now, _lastBeatMs)) {
+            return;
+        }
+        _lastBeatMs = now;
+        _frame++;
+        beat();
+    }
+
+    //! Le battement lui-même, unique quelle que soit la source.  Un canal
+    //! ouvert émet la page que son calendrier réclame ; un canal fermé se
+    //! retente au rythme du calendrier de réessai, jamais à chaque battement.
+    private function beat() as Void {
         var bp = _bp;
         if (bp == null) {
             return;
@@ -346,6 +374,53 @@ function bridgeWithoutRadioTest(logger as Test.Logger) as Boolean {
     }
     Test.assertEqualMessage(0, bridge.channelsOpen(), "no channel open without a radio grant");
     Test.assertEqualMessage(true, bridge.attemptsTotal() >= 1, "it did try at least once");
+    bridge.stop();
+    return true;
+}
+
+(:test)
+function silentBikeStillPumpsTest(logger as Test.Logger) as Boolean {
+    // La signature du reproche « capteurs introuvables tant que l'Edge ne
+    // redémarre pas » (sortie n° 2, 10:36) : pomé par les seules trames BLE,
+    // le pont ne bat plus quand le vélo se tait - il ne demande même plus les
+    // canaux. 40 battements de dessin SANS aucune trame BLE doivent quand même
+    // entretenir le calendrier de réessai.  L'horloge est un paramètre : le
+    // test est déterministe, sans attente active de 10 s.
+    var model = new EbikeData();
+    var bridge = new AntBridge(model);
+    bridge.start();
+    var t0 = System.getTimer();
+    var attemptsAfterStart = bridge.attemptsTotal();
+    Test.assertEqualMessage(true, attemptsAfterStart >= 1, "start asked for the first channel");
+    for (var i = 1; i <= 40; i++) {
+        bridge.onIdleBeat(t0 + i * 251);
+    }
+    Test.assertEqualMessage(true, bridge.attemptsTotal() > attemptsAfterStart,
+        "a silent bike must not stop the retries - the LEV channel is never even reached otherwise");
+    Test.assertEqualMessage(0, bridge.channelsOpen(), "still nothing open without a radio grant");
+    bridge.stop();
+    return true;
+}
+
+(:test)
+function resumeAfterIdleTest(logger as Test.Logger) as Boolean {
+    // Écran éteint + vélo immobile ensemble : les deux sources se taisent. À la
+    // trame BLE suivante tout doit reprendre seul, sans redémarrage - et aucun
+    // état où un canal jamais accordé cesse d'être réessayé pour toujours.
+    var model = new EbikeData();
+    var bridge = new AntBridge(model);
+    bridge.start();
+    var t0 = System.getTimer();
+    for (var i = 1; i <= 30; i++) {
+        bridge.onIdleBeat(t0 + i * 251);
+    }
+    var mid = bridge.attemptsTotal();
+    Test.assertEqualMessage(true, mid >= 1, "idle beats kept the retry loop alive");
+    for (var j = 0; j < 6; j++) {
+        bridge.onBleFrame();
+    }
+    Test.assertEqualMessage(true, bridge.attemptsTotal() > mid,
+        "real frames resume the same loop, no deadlock after idle");
     bridge.stop();
     return true;
 }

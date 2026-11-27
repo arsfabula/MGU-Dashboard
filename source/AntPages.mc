@@ -53,9 +53,20 @@ const SYSTEM_NONE = 0x00;
 const GEAR_NONE = 0x00;
 const ERROR_NONE = 0x00;
 
-// Réessai d'un canal fermé : une tentative tous les 5 arragements BLE, jamais
-// à chaque arrangement (le pont est pomé par les trames BLE, pas par une horloge).
+// Réessai d'un canal fermé : une tentative tous les 5 battements du pont,
+// jamais à chaque battement.  Un battement = une trame BLE entrante OU un
+// cycle de dessin passé la garde de pompage (mesuré 2026-11-27 : le FD6D
+// notifie à 5,75/s en roue et ~0,4/s une fois immobile — sans seconde source,
+// le pont se taisait avec le vélo).
 const RETRY_FRAMES = 5;
+
+// Garde partagée des deux sources de battement : jamais deux battements à
+// moins de ce délai.  250 ms, la période des canaux (PERIOD_BP 8182 et
+// PERIOD_LEV 8192 ticks de 1/32768 s ≈ 1/4 s) : pomper plus vite que la
+// période n'émet aucune page de plus.  Le cycle de dessin (~1/s mesuré) ne
+// fait alors rien quand le BLE coule (5,75/s) et prend le relais quand le
+// vélo se tait (~0,4/s).
+const PUMP_MIN_MS = 250;
 
 class AntPages {
     //! Common Page 16 (0x10) - Power Only, Table 8-1 : compteur d'événement sur
@@ -283,10 +294,22 @@ class AntSchedule {
     }
 
     //! Réessai d'acquisition : au plus une tentative tous les RETRY_FRAMES
-    //! arrangements BLE.  Le compteur de trames est celui des trames BLE
-    //! entrantes — jamais une horloge d'écran (l'écran éteint ne pompe rien).
+    //! battements.  Le compteur de battements est commun aux deux sources
+    //! (trame BLE, cycle de dessin) — jamais l'une en plus de l'autre.
     public static function retryDue(frame as Number, lastTry as Number) as Boolean {
         return frame - lastTry >= $.RETRY_FRAMES;
+    }
+
+    //! Le battement de secours est-il dû ?  Garde unique partagée par les deux
+    //! entrées du pompage (AntBridge.onBleFrame / onIdleBeat) : le BLE à son
+    //! débit réel (5,75/s mesuré) n'est jamais ralenti, le dessin ne double
+    //! jamais le débit.  now < dernier battement = rebouclage du timer
+    //! (~24,8 j) : le pompage est dû, jamais bloqué par une attente négative.
+    public static function pumpDue(now as Number, lastBeatMs as Number) as Boolean {
+        if (now < lastBeatMs) {
+            return true;
+        }
+        return now - lastBeatMs >= $.PUMP_MIN_MS;
     }
 }
 
@@ -555,13 +578,28 @@ function channelClosedEventTest(logger as Test.Logger) as Boolean {
 
 (:test)
 function retryDueTest(logger as Test.Logger) as Boolean {
-    // The retry is driven by arriving BLE frames, never by a screen clock; and
-    // never at every frame.
-    Test.assertEqualMessage($.RETRY_FRAMES, 5, "one retry every 5 frames");
-    Test.assertEqualMessage(true, $.AntSchedule.retryDue(5, 0), "retry after 5 frames");
+    // The retry is driven by bridge beats, never at every one (a beat is a BLE
+    // frame or a draw cycle past the pump guard - see pumpDueTest).
+    Test.assertEqualMessage($.RETRY_FRAMES, 5, "one retry every 5 beats");
+    Test.assertEqualMessage(true, $.AntSchedule.retryDue(5, 0), "retry after 5 beats");
     Test.assertEqualMessage(false, $.AntSchedule.retryDue(4, 0), "not before");
-    Test.assertEqualMessage(true, $.AntSchedule.retryDue(10, 5), "again 5 frames later");
+    Test.assertEqualMessage(true, $.AntSchedule.retryDue(10, 5), "again 5 beats later");
     Test.assertEqualMessage(false, $.AntSchedule.retryDue(9, 5), "never earlier");
+    return true;
+}
+
+(:test)
+function pumpDueTest(logger as Test.Logger) as Boolean {
+    // Le second pompage (cycle de dessin) ne doit jamais doubler le débit du
+    // premier ni tomber sous la période du canal : une seule garde, les deux
+    // entrées du pont la partagent.  250 ms = la période ANT mesurée du canal.
+    Test.assertEqualMessage(250, $.PUMP_MIN_MS, "one shared beat every 250 ms at minimum");
+    Test.assertEqualMessage(true, $.AntSchedule.pumpDue(1250, 1000), "due at the period");
+    Test.assertEqualMessage(false, $.AntSchedule.pumpDue(1249, 1000), "not a millisecond early");
+    // System.getTimer() boucle après ~24,8 j : maintenant avant le dernier
+    // battement, c'est le rebouclage - le pompage reprend, jamais bloqué.
+    Test.assertEqualMessage(true, $.AntSchedule.pumpDue(100, 900), "wrap means due, never a negative wait");
+    Test.assertEqualMessage(true, $.AntSchedule.pumpDue(300, 0), "first beat after startup is due");
     return true;
 }
 

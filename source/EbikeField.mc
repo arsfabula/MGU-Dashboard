@@ -142,6 +142,14 @@ class EbikeDataField extends WatchUi.DataField {
             demo.onTick();
         }
 
+        //! Seconde source du pompage ANT+ (mesure sortie n° 2 : le FD6D se
+        //! tait à l'arrêt).  La garde PUMP_MIN_MS est dans le pont : cet
+        //! appel ne double jamais le débit quand le BLE coule.
+        var bridge = _bridge;
+        if (bridge != null) {
+            bridge.onIdleBeat(System.getTimer());
+        }
+
         var fit = _fit;
         if (fit != null) {
             fit.update(_model);
