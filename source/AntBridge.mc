@@ -254,7 +254,30 @@ class AntBridge {
     //! zéros — jamais une exception, cette ligne est écrite dans le battement
     //! du dessin.
     public static function radioSuffix(bp as AntChannel?, lev as AntChannel?) as String {
-        return " bp" + _radioOf(bp) + " lv" + _radioOf(lev);
+        return " bp" + _radioOf(bp) + _rawOf(bp) + " lv" + _radioOf(lev);
+    }
+
+    //! Le détail brut du canal BP : l'histogramme des huit codes d'événement RF
+    //! et la dernière page remise à la pile, octet par octet.  Ces deux-là
+    //! répondent aux deux questions que la campagne a laissées ouvertes — « le
+    //! code 3, qu'est-ce que c'est ? » (1737 fois sur ce canal, zéro code 1)
+    //! et « la montre enregistre 0-28 W pour 40-190 W émis, est-ce notre
+    //! encodage ? ».  Le canal LEV ne le paie pas : ses pages, elles, arrivent
+    //! (la batterie est lue à la montre), et chaque octet de cette ligne est
+    //! retiré au temps d'enregistrement de l'appareil.
+    private static function _rawOf(ch as AntChannel?) as String {
+        if (ch == null) {
+            return " c=0,0,0,0,0,0,0,0 p=-";
+        }
+        var out = " c=";
+        var codes = ch.rfCodeCounts();
+        for (var i = 0; i < codes.size(); i++) {
+            if (i > 0) {
+                out += ",";
+            }
+            out += codes[i].toString();
+        }
+        return out + " p=" + AntChannel.pageHex(ch.lastPage());
     }
 
     private static function _radioOf(ch as AntChannel?) as String {
@@ -448,6 +471,40 @@ function radioSuffixCarriesPerChannelCounters(logger as Test.Logger) as Boolean 
     var line = $.AntBridge.hbLine(300, 600, 120, 180, 95, 240, 1200, 2) + $.AntBridge.radioSuffix(bp, lev);
     System.println("HBLEN " + line.length());
     Test.assertEqualMessage(true, line.length() < 200, "one heartbeat line stays far under the journal budget");
+    // Deuxieme mesure, le cas reel des la premiere emission : la page est la.
+    // C'est cette longueur-la qui tient dans les 5 ko du journal, pas la
+    // precedente ; l'imposer ici evite d'ecrire dans la doc un chiffre devine.
+    bp.rememberPage($.AntPages.bpPowerPage(63, 76, 152, 190));
+    var withPage = $.AntBridge.hbLine(300, 600, 120, 180, 95, 240, 1200, 2) + $.AntBridge.radioSuffix(bp, lev);
+    System.println("HBLENPAGE " + withPage.length());
+    Test.assertEqualMessage(true, withPage.length() < 200, "a page on the line stays far under the journal budget");
+    return true;
+}
+
+(:test)
+function radioSuffixCarriesRawBytes(logger as Test.Logger) as Boolean {
+    // La campagne a ferme une hypothese (aucune pression RF : a 30 cm comme au
+    // poignet, la montre nous recoit) et en ouvre une autre : la cadence
+    // traverse fidelement, la puissance non (0-28 W enregistres pour 40-190 W
+    // emis).  Le suffixe porte donc desormais, sur le SEUL canal BP, les huit
+    // octets remis a la pile et le detail des codes d'evenement RF.  LEV est
+    // laisse tel quel : ses pages arrivent (la batterie 98 % est lue a la
+    // montre) et chaque octet de la ligne est retire au temps d'enregistrement.
+    var bp = new AntChannel("ANT BP", $.TYPE_BP, $.NUMBER_BP, $.PERIOD_BP);
+    bp.tally(0x40, [0x01, 3, 0x00, 0x00, 0x90, 0x51, 0x18, 0x02]);
+    bp.tally(0x40, [0x01, 3, 0x00, 0x00, 0x90, 0x51, 0x18, 0x02]);
+    bp.rememberPage([0x10, 0x3f, 0xff, 0x4c, 0xbc, 0x00, 0xbe, 0x00]);
+    var s = $.AntBridge.radioSuffix(bp, null);
+    Test.assertEqualMessage(true, s.find("c=0,0,0,2,0,0,0,0") >= 0, "the RF event codes, one per row");
+    Test.assertEqualMessage(true, s.find("p=10.3f.ff.4c.bc.00.be.00") >= 0, "the bytes we handed the stack");
+    // Rien jamais emis, rien jamais recu : des vides lisibles, pas des poubelles.
+    var bare = new AntChannel("ANT BP", $.TYPE_BP, $.NUMBER_BP, $.PERIOD_BP);
+    Test.assertEqualMessage(true, $.AntBridge.radioSuffix(bare, null).find("c=0,0,0,0,0,0,0,0 p=-") >= 0,
+                            "no page yet prints a dash, never a fake page");
+    var withLev = $.AntBridge.radioSuffix(bare, bare);
+    var lvPart = withLev.substring(withLev.find(" lv"), withLev.length());
+    Test.assertEqualMessage(true, lvPart.find("p=") == null,
+                            "the page bytes are the BP question, not paid for twice");
     return true;
 }
 

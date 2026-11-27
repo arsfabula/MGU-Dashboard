@@ -284,7 +284,8 @@ Depuis 0.1.1, `MGUDASH.TXT` porte deux lignes de plus (la ligne `HB` et les tran
 deux lignes de moins. C'est la monture qui doit fermer les deux questions ouvertes (§11) ; **elle
 sera retirée après la campagne**, ce paragraphe avec elle.
 
-- `HB t=<s> rx1=<n> age=<ms> w=<W> cad=<rpm> mot=<W> sent=<n> open=<0-2> bp n=<n> ack=<n> rf=<n> rd=<n> lv n=<n> ack=<n> rf=<n> rd=<n>`
+- `HB t=<s> rx1=<n> age=<ms> w=<W> cad=<rpm> mot=<W> sent=<n> open=<0-2> bp n=<n> ack=<n> rf=<n>
+  rd=<n> c=<8 compteurs> p=<8 octets> lv n=<n> ack=<n> rf=<n> rd=<n>`
   — toutes les 10 s depuis la campagne de réception (avant : 30 s, et sans les deux suffixes).
   `w=`/`cad=` sont exactement les valeurs posées dans la page 0x10 (`emitBpPower`), `mot=` la
   puissance moteur que l'Edge affiche dans sa cellule « Moteur » : c'est ce qui départage
@@ -296,19 +297,34 @@ sera retirée après la campagne**, ce paragraphe avec elle.
   `n=` trames émises (même vocabulaire que `stateLine`), `ack=` confirmées par un pair
   (événement RF `01 01`), `rf=` événements RF d'un autre code que la fermeture (dont le `01 03`
   que la sortie 3 portait 116 fois sur le BP et 61 sur le LEV), `rd=` **page reçue sur notre
-  canal**, donc émise par un autre appareil (les pages `0x4E` LEV Main et `0x41` Extended ID).
+  canal**, donc vient d'ailleurs que de nos `send()`. Ce que la sortie 3 y a réellement posé,
+   octets en clair : `4e` (message ANT *Extended ID Broadcast*), `41` (*Extended ID Response*),
+   `51` (*Extended ID Request*) et les messages de gestion `42`/`43`/`45`. **Ce ne sont pas des
+   pages de données** — l'annotation « LEV Main » écrite ici au départ était fausse, corrigée le
+   2026-11-27 — mais ils prouvent qu'un autre appareil participe au canal : l'événement RF code 3
+   de la sortie 3 porte l'identifiant étendu d'un tiers émetteur, `0x02185190`, qui n'est pas le
+   nôtre (ni le serial du FD6D, `3341517819`, lu dans son propre `.FIT`).
   Un canal jamais demandé (monture `LEV_DISABLED` de la phase B, ou jamais accordé) rend des
   zéros. Les compteurs sont absolus et monotones : les taux se calculent hors de l'appareil, sur
   le journal, jamais en empilant des lignes.
+  `c=` est l'**histogramme des huit codes d'événement RF** (`AntChannel.rfCodeCounts`, table 4-2
+  du profil ANT Network) : la campagne a mesuré 1458 émissions du canal BP sans un seul code 1 et
+  1737 événements d'un code inconnu — les compteurs agrégés ne peuvent pas dire lequel. `p=` est
+  **la dernière page remise à la pile, octet par octet** (`AntChannel.lastPage`, `pageHex`) : la
+  montre enregistre 0-28 W pendant que notre modèle porte 40-190 W, alors que la cadance passe
+  fidèlement ; la seule façon de savoir si l'octet est à nous est de le lire. Ces deux champs ne
+  sont posés que sur le canal BP — les pages LEV, elles, arrivent (la batterie est lue à la
+  montre), et chaque octet de la ligne est retiré au temps d'enregistrement de l'appareil.
 - ~~`EVT mid=<id> <octets hex>`~~ — retiré pour la campagne : ces lignes disaient déjà tout des
   trois formes ci-dessus et consommaient l'essentiel des 5 ko du journal, qui tourne en `.BAK`.
   Les compteurs les remplacent exactement, en 60 octets par battement.
-- **Budget, mesuré** : une ligne `HB` complète, suffixes compris, fait **108 octets** (mesuré par
-  le test `radioSuffixCarriesPerChannelCounters`, qui l'affiche), soit ~2,7 ko pour une épreuve de
-  4 minutes à 10 s — un seul fichier `MGUDASH.TXT`, sans rotation. Un fichier de 5 ko tient
-  ~46 lignes (~8 min d'enregistrement), les deux fichiers ~15 min : au-delà, le début de la
-  sortie est perdu. C'est la raison pour laquelle le journal doit être copié **après chaque
-  phase** de la campagne, et non à la fin.
+- **Budget, mesuré** : une ligne `HB` complète fait **130 octets sans page, 152 avec** (mesuré par
+  le test `radioSuffixCarriesPerChannelCounters`, qui l'affiche). Un fichier de 5 ko tient donc
+  ~33 lignes (**~5,5 min**), les deux ~11 min. **Coût payé et à ne pas refaire** : la campagne du
+  2026-11-27 a fait tourner le journal en cours de route — le `.BAK` ne contient que le début de la
+  phase A (t=0..104) et le `.TXT` que la fin de la phase C (t=380..433) ; le milieu est perdu.
+  Le journal doit donc être copié **pendant** chaque phase (marquer une pause et brancher), pas
+  seulement à la fin.
 - `BLE UP` / `BLE DOWN` — les transitions du lien BLE, là où `_model.connected` bascule. La
   sortie 2 n'avait aucune de ces lignes : « le lien était-il encore ouvert à 10:36 ? » se lira.
 
@@ -510,4 +526,76 @@ Ce que la monture instrumentée a coûté : `EVT mid=…` inonde le budget du jo
 ~100 lignes) — au retrait de l'instrumentation, garder `BLE UP/DOWN` et `HB`, supprimer `EVT` ou le
 limiter aux codes non vus. Le prochain banc qui compte est celui de la **réception** : compter les
 trames réellement arrivées à la montre, pas les trames posées sur l'antenne.
+
+### Campagne de réception du 2026-11-27 (phases A et C, monture 0.1.2 instrumentée)
+
+Protocole tel que conçu (`ant-reception-design.md`) : **A** montre à ~30 cm de l'afficheur du vélo,
+**C** montre au poignet, même build, mêmes canaux, `LEV_DISABLED=false`. Lancement montre + vélo à 2 s
+près. Journal : `ebike-sandbox/t1-bikepower/logs/v0.1.2-camp-AC-MGUDASH.{TXT,BAK}` ; quatre `.FIT`
+dont deux de l'epix (`25216231013` = A, 184 s ; `25216262072` = C, 127 s). **Coût payé** : le journal
+a tourné en cours de route, le milieu (t≈104→380) est perdu — il faut le copier *pendant* chaque phase.
+
+**Ce que la campagne ferme.**
+
+- **A et C sont radio-identiques.** Mêmes compteurs, mêmes taux à 30 cm et au poignet : la distance
+  ne change rien. La lecture « la puissance arrive atténuée parce que le signal est faible » est morte.
+- **La montre nous voit, en ANT+ direct.** `device_info` de l'epix : type 11 `serial_number=252` et
+  type 20 `serial_number=253`, `product=21553`, `fw=0.1`, source `antplus`, dans A **et** C ; et
+  `ebike_battery_level`/`ebike_travel_range` dans ses records. « Le pont n'est jamais reçu » est exclu.
+  (Note d'outillage : la montre ne remplit pas `ant_device_number` pour ces entrées, c'est
+  `serial_number` qui porte notre id — `fitdevs.py` corrigé en conséquence.)
+- **Les deux `.FIT` `product=3011` sont le FD6D**, pas un Edge : aucun `device_info` ANT dans ces
+  fichiers. Seul l'epix (`product=4314`) a vu notre pont.
+- **Le côté BLE se porte bien** : `age=` reste à quelques centaines de ms, `rx1=` suit le vélo.
+- **`ack=0` partout, sur les deux canaux, sur toute la campagne.** L'événement RF `01 01` n'est
+  jamais arrivé : sur un canal maître en émission simple (le type que le profil impose), il n'y a pas
+  d'accusé de réception. `ack` n'est donc **pas** un signal utilisable ici — il ne faut plus
+  l'interpréter comme « nos trames ne partent pas ».
+
+**Ce que la campagne mesure, et qui explique la puissance.** Sur les deux canaux et sur toute la
+durée : `rd ≈ n` et `rf ≈ n`, au débit de la période (4,05 trames/s — `8182`/`8192` ticks). Autrement
+dit : **pour chaque page que nous posons sur l'antenne, une page d'un autre émetteur arrive sur le
+même canal**. C'est la contention annoncée à la sortie 3 (le moyeu Bosch parle avec nos deux numéros
+d'appareil) qui devient mesurée, et elle est à 100 % : le canal est occupé autant par nous que par
+lui. À deux maîtres sur le même (device number, device type), l'ANT partage le temps : chacun perd
+ses trames contre celles de l'autre, et le récepteur décode ce qui passe — ce qui rend exactement le
+croisement observé, cadence fidèle (même grandeur des deux côtés) et puissance enregistrée
+0‑28 W pour 40‑190 W émis, rapport qui varie (0,13 à 0,35 à la sortie 3, 0 à 0,88 ici).
+
+**Ce qui reste à lire avant de trancher** (l'instrumentation est construite, pas encore montée) :
+l'histogramme `c=` des huit codes d'événement RF — dire lequel de ces codes fait `rf` (attendu : 3,
+« broadcast data ») — et `p=`, les huit octets réellement remis à la pile, pour fermer la question de
+l'encodage. Ligne `HB` mesurée **130 octets sans page, 152 avec** (`HBLEN`/`HBLENPAGE` affichés par
+les tests) : 5 ko tiennent ~33 lignes, soit ~5,5 min.
+
+**La table de décision, telle qu'elle était convenue, est périmée sur un point** : elle opposait
+« pression RF » et « codage ». Les mesures écartent la première et ne montrent pas le second. La
+question est devenue : *nos numéros d'appareil 252/253 sont-ils ceux du moyeu ?* Le test qui tranche
+coûte deux constantes et deux minutes — voir §12.
+
+## 12. Phase D proposée : des numéros d'appareil qui ne sont pas ceux du vélo
+
+Le profil Bicycle Power est explicite (spéc 5.1, § Device Number) : « *This is a two-byte field that
+allows for a unique identification of a given bike power sensor. It is imperative that the
+implementation allow for a unique device ID* ». Nous utilisons 252 (BP) et 253 (LEV) : ce sont les
+numéros par défaut, et le moyeu les a pris aussi — preuve dans nos propres journaux, l'événement RF
+code 3 porte l'identifiant étendu `0x02185190` d'un tiers émetteur, et les messages `4e`/`41`/`51`
+(Extended ID) circulent sur nos canaux. Le FD6D n'est pas ce tiers : son serial (`.FIT`, `product=3011`)
+est `3341517819`.
+
+**Ce qu'on change pour le test** : `NUMBER_BP`/`NUMBER_LEV` (`source/AntPages.mc`) vers deux nombres
+non utilisés (par exemple 4660/4661), tout le reste identique, build `edgeexplore`, deux minutes au
+poignet — pas besoin de phase « montre près du vélo », A et C ont été radio-identiques.
+
+**Ce que chaque résultat signifierait** :
+
+| ce que le journal montrerait | ce que ce serait | ce qu'on ferait |
+|---|---|---|
+| `rd=0`, `rf≈0` sur les deux canaux, et la montre qui enregistre nos `w=` (40‑190 W) | la cause était le partage des numéros 252/253 avec le moyeu | garder des numéros uniques (les dériver d'un identifiant stable de l'appareil), et la question de la puissance est close |
+| `rd=0`, `rf≈0`, mais la puissance enregistrée reste basse | le canular est réglé, la puissance est ailleurs — `p=` dira si l'octet est à nous | lire `p=` octet par octet contre la table 8‑1 ; puis la montre (appairage, type de capteur) |
+| `rd` encore ≈ `n` avec les nouveaux numéros | ce n'est pas un tiers émetteur : c'est notre propre émission qui nous revient | arrêter la piste « contention » ; chercher du côté de la pile radio de la montre |
+
+Effet de bord à prévenir chez l'utilisateur : changer les numéros **casse l'appairage** en place sur
+l'epix (les capteurs 252/253 déjà connus). Il faudra re-appairer, et le dire dans la notice si le
+changement est gardé.
 

@@ -43,6 +43,8 @@ class AntChannel {
     private var _acked = 0 as Number;     // 01 01 : la pile radio a confirmé la page
     private var _rfEvents = 0 as Number;  // 01 <code>, code ni 1 ni 7 (le 3 de la sortie)
     private var _foreign = 0 as Number;   // 0x40 d'une autre origine : page reçue sur notre canal
+    private var _codes = [0, 0, 0, 0, 0, 0, 0, 0];  // un compteur par code d'événement RF
+    private var _lastPage as Array<Number>? = null; // les octets remis à la pile, tels quels
     private var _stateCode = $.ST_CLOSED;
     private var _state = "CLOSED";
     private var _why = "";
@@ -171,10 +173,51 @@ class AntChannel {
         }
         if (ok) {
             _sent++;
+            rememberPage(page);
         } else {
             _failed++;
         }
         return ok;
+    }
+
+    //! La derniere page réellement remise à la pile, et elle telle quelle (voir
+    //! pageHex).  C'est la réponse à la deuxième question de la campagne : la
+    //! montre enregistre 0 à 28 W pendant que notre modèle porte 40 à 190 W
+    //! (v0.1.2-camp-AC, 2026-11-27) — la cadence, elle, passe fidèlement.  Il
+    //! faut donc distinguer « ce que nous calculons » de « ce que l'antenne
+    //! porte ».  Rien n'est retenu d'une émission refusée : un zéro dans le
+    //! journal doit rester un zéro.
+    public function rememberPage(page as Array<Number>) as Void {
+        _lastPage = page;
+    }
+
+    public function lastPage() as Array<Number>? {
+        return _lastPage;
+    }
+
+    //! Les octets d'une page, en hexadécimal borné (huit octets, une page).
+    //! Le détail hexadécimal du radio avait été retiré parce qu'il était un
+    //! flux sans fin et mangeait les 5 ko du journal ; celui-ci est une seule
+    //! page, celle que nous avons émise, et il répond à une question que les
+    //! compteurs ne peuvent pas poser.
+    public static function pageHex(page as Array<Number>?) as String {
+        if (page == null) {
+            return "-";
+        }
+        if (page.size() == 0) {
+            return "";
+        }
+        var digits = "0123456789abcdef";
+        var out = "";
+        for (var i = 0; i < page.size(); i++) {
+            var b = page[i] & 0xFF;
+            if (i > 0) {
+                out += ".";
+            }
+            out += digits.substring(b >> 4, (b >> 4) + 1);
+            out += digits.substring(b & 0x0F, (b & 0x0F) + 1);
+        }
+        return out;
     }
 
     public function close() as Void {
@@ -217,6 +260,9 @@ class AntChannel {
     public function tally(messageId as Number?, payload as Array<Number>) as Void {
         var code = $.AntSchedule.rfEventCode(messageId, payload);
         if (code != null) {
+            if (code >= 0 && code < _codes.size()) {
+                _codes[code] = _codes[code] + 1;
+            }
             if (code == 1) {
                 _acked++;
             } else if (code != 7) {
@@ -230,6 +276,15 @@ class AntChannel {
         if ($.AntSchedule.isForeignPage(messageId, payload)) {
             _foreign++;
         }
+    }
+
+    //! Les codes d'événement RF vus sur ce canal, un compteur par code : la
+    //! campagne du 2026-11-27 a mesuré 1458 émissions du canal BP sans un seul
+    //! code 1 (« la page est confirmée » n'est jamais arrivé) et 1737
+    //! événements d'un code inconnu.  Les compteurs agrégés ne peuvent pas
+    //! répondre « lequel » ; cet histogramme le peut, en huit entiers.
+    public function rfCodeCounts() as Array<Number> {
+        return _codes;
     }
 
     public function acked() as Number {
@@ -329,5 +384,45 @@ function channelRadioCountersTest(logger as Test.Logger) as Boolean {
     Test.assertEqualMessage(1, ch.foreignPages(), "a closure is not a foreign page");
     Test.assertEqualMessage(1, ch.rfEvents(), "a closure is not counted as an RF event either");
     Test.assertEqualMessage(2, ch.acked(), "confirmations untouched by the rest");
+    return true;
+}
+
+(:test)
+function rfCodeHistogramTest(logger as Test.Logger) as Boolean {
+    // Mesuré à la campagne du 2026-11-27 (v0.1.2-camp-AC-MGUDASH.*) : sur 1458
+    // emissions du canal BP, AUCUN code 1 — donc « 01 01 = la page est
+    // confirmée » ne s'est jamais produit — mais 1737 evenements d'un autre
+    // code et 1466 pages recues.  Lequel de ces codes ?  Le total ne le dit
+    // pas ; seul un compteur PAR code le dira.  Huit cases, separes : un code
+    // ne doit jamais en ecraser un autre.
+    var ch = new AntChannel("CH", $.TYPE_BP, $.NUMBER_BP, $.PERIOD_BP);
+    ch.tally(0x40, [0x01, 1, 0x46]);
+    ch.tally(0x40, [0x01, 3, 0x00, 0x00, 0x90, 0x51, 0x18, 0x02]);
+    ch.tally(0x40, [0x01, 3, 0x00, 0x00, 0x90, 0x51, 0x18, 0x02]);
+    ch.tally(0x40, [0x01, 5]);
+    ch.tally(0x40, [0x01, 7, 0x46]);
+    var c = ch.rfCodeCounts();
+    Test.assertEqualMessage(8, c.size(), "one case per RF event code");
+    Test.assertEqualMessage(1, c[1], "the code we took for the ack");
+    Test.assertEqualMessage(2, c[3], "the code the campaign is full of");
+    Test.assertEqualMessage(1, c[5], "a third code, on its own row");
+    Test.assertEqualMessage(1, c[7], "the closure has its own row");
+    Test.assertEqualMessage(0, c[0], "a code never seen reads zero, never garbage");
+    return true;
+}
+
+(:test)
+function pageHexIsBoundedTest(logger as Test.Logger) as Boolean {
+    // La deuxieme question ouverte de la campagne n'est pas la radio mais
+    // l'octet : la montre enregistre 0 a 28 W pendant que notre modele porte
+    // 40 a 190 W, alors que la cadence, elle, passe fidelement (85/85/77/78
+    // d'un cote, 0-28 de l'autre dans le meme fichier).  La seule reponse est
+    // de lire les octets REELLEMENT remis a la pile.  Formateur pur, et borne
+    // : une page en fait huit octets, pas un flux.
+    Test.assertEqualMessage("10.3f.ff.4c.bc.00.be.00",
+                            AntChannel.pageHex([0x10, 0x3f, 0xff, 0x4c, 0xbc, 0x00, 0xbe, 0x00]),
+                            "Common Page 16 as the stack would put it on the wire");
+    Test.assertEqualMessage("", AntChannel.pageHex([]), "nothing sent, nothing printed");
+    Test.assertEqualMessage("ff.07", AntChannel.pageHex([0xff, 7]), "a short array prints as it is");
     return true;
 }
