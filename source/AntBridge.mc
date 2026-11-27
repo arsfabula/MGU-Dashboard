@@ -25,10 +25,6 @@ import Toybox.Test;
 //! les marqueurs invalides du profil, jamais en fermant le canal.
 //! ---------------------------------------------------------------------------
 
-// Au-delà de ce délai sans trame BLE utile, la valeur est périmée : on émet
-// les marqueurs invalides (0xFF / 0) du profil, on ne se tait pas.
-const STALE_MS = 10000;
-
 // Plafond de la participation au cumul d'énergie : au-delà, le pas de temps
 // n'est plus une intégration (démarrage, réveil), c'est un trou.
 const CUM_MAX_STEP_MS = 5000;
@@ -270,9 +266,10 @@ class AntBridge {
 
     //! Fraîcheur de la donnée : connectée ET récente.  Périmée, le gate
     //! rend null et la page porte le marqueur invalide du profil — jamais
-    //! une fermeture de canal.  (Mapping des valeurs : voir sendNext.)
+    //! une fermeture de canal.  Le seuil et l'âge viennent du modèle (une
+    //! seule règle, cf. EbikeData.ageMs).  (Mapping : voir sendNext.)
     private function isFresh() as Boolean {
-        return _model.connected && (System.getTimer() - _model.lastUpdate) < $.STALE_MS;
+        return _model.connected && _model.ageMs(System.getTimer()) < $.STALE_MS;
     }
 }
 

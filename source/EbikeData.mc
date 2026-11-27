@@ -1,5 +1,19 @@
 import Toybox.Lang;
 import Toybox.System;
+import Toybox.Test;
+
+//! Au-delà de ce délai sans trame BLE utile, la valeur est périmée : l'air
+//! ANT+ émet les marqueurs invalides (0xFF / 0) du profil, l'écran affiche
+//! « -- », le journal horodate l'âge.  Elle a vécu un temps dans AntBridge ;
+//! un doublement silencieux de cette règle est exactement ce qui a laissé
+//! l'écran figé pendant les 303 dernières secondes de la sortie n° 2
+//! (docs/HANDOFF-ANT-BRIDGE.md §11) — elle vit ici, pour tout le projet.
+const STALE_MS = 10000;
+
+//! Âge d'un modèle qui n'a jamais rien reçu (ou d'un tampon lu à travers le
+//! rebouclage de System.getTimer()).  Plus grand que tout âge réel : les
+//! comparaisons restent < STALE_MS / >= STALE_MS sans cas particulier.
+const AGE_UNKNOWN = 0x7FFFFFFF;
 
 class EbikeData {
     public var connected as Boolean = false;
@@ -82,6 +96,19 @@ class EbikeData {
         powerW3s = (sum + n / 2) / n;
     }
 
+    //! Millisecondes depuis la dernière trame utile, horloge fournie par
+    //! l'appelant (System.getTimer() au moment du dessin ou du pompage).
+    //! Répond AGE_UNKNOWN quand rien n'a jamais été reçu — lastUpdate posé à 0
+    //! par initialize et par reset — ou quand now précède le tampon : le timer
+    //! boucle après ~24,8 j de marche, un tampon « devant nous » vient d'avant
+    //! le rebouclage.  Jamais un âge négatif, jamais l'âge depuis l'an 0.
+    public function ageMs(now as Number) as Number {
+        if (lastUpdate == 0 || now < lastUpdate) {
+            return AGE_UNKNOWN;
+        }
+        return now - lastUpdate;
+    }
+
     public function reset() {
         connected = false;
         bikeName = null;
@@ -106,4 +133,45 @@ class EbikeData {
         maxSpeedKmh = null;
         lastUpdate = 0;
     }
+}
+
+//! ---------------------------------------------------------------------------
+//! Fraîcheur du modèle.  Une seule horloge, un seul seuil pour tout le projet :
+//! l'écran, l'air ANT+ et le journal doivent répondre la même chose à « depuis
+//! quand ? ».  Le seuil vit ici (AntBridge ne le redéfinit plus) parce que la
+//! question se pose d'abord du modèle.  Mesuré 2026-11-27 : le FD6D notifie à
+//! 5,75/s en roue et ~0,4/s à l'arrêt — un modèle sans trame récente n'est pas
+//! un vélo à zéro, c'est un vélo qui ne parle plus.
+//! ---------------------------------------------------------------------------
+
+(:test)
+function dataAgeTest(logger as Test.Logger) as Boolean {
+    var now = System.getTimer();
+
+    // Horloge explicite en paramètre : le calcul est exact, pas au ±50 ms près.
+    var m = new EbikeData();
+    m.lastUpdate = now - 42000;
+    Test.assertEqualMessage(42000, m.ageMs(now), "42 s old answers 42000 ms");
+    Test.assertEqualMessage(true, m.ageMs(now) >= $.STALE_MS, "42 s is stale");
+
+    // Rien jamais reçu (lastUpdate posé par initialize, remis à 0 par reset) :
+    // âge « inconnu », et jamais un nombre d'années depuis l'an 0 du timer.
+    var fresh0 = new EbikeData();
+    Test.assertEqualMessage(true, fresh0.ageMs(now) >= $.AGE_UNKNOWN / 2, "never updated is unknown age");
+
+    // System.getTimer() boucle après ~24,8 j : un tampon posé « après » now est
+    // un tampon d'avant le rebouclage.  Il compte comme inconnu, jamais 0 ms.
+    var m3 = new EbikeData();
+    m3.lastUpdate = now + 5000;
+    Test.assertEqualMessage(true, m3.ageMs(now) >= $.AGE_UNKNOWN / 2, "stamp ahead of now (wrap) is unknown");
+
+    // Fres : la fenêtre du seuil est large, seule la borne importe ici.
+    var m4 = new EbikeData();
+    m4.lastUpdate = now - 200;
+    Test.assertEqualMessage(200, m4.ageMs(now), "200 ms old answers 200");
+    Test.assertEqualMessage(true, m4.ageMs(now) < $.STALE_MS, "200 ms is fresh");
+
+    // Le seuil unique du projet : 10 s, la valeur déjà utilisée par le pont.
+    Test.assertEqualMessage(10000, $.STALE_MS, "single project-wide stale threshold");
+    return true;
 }
