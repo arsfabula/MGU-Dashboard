@@ -46,6 +46,7 @@ class BleManager extends BluetoothLowEnergy.BleDelegate {
     //! field is built; update() is invoked per received frame (below), so
     //! activity recording continues even while the field page isn't displayed.
     private var _fit as EbikeFitContributor? = null;
+    private var _bridge as AntBridge? = null;
     //! False once stop() ran: the system keeps calling the delegate (there is
     //! no way to unregister it), so every callback must ignore late traffic
     //! instead of feeding a model nobody displays any more.
@@ -146,6 +147,14 @@ class BleManager extends BluetoothLowEnergy.BleDelegate {
     //! when the data field is not the displayed page.
     public function setFitContributor(fit as EbikeFitContributor) as Void {
         _fit = fit;
+    }
+
+    //! Receives the ANT+ bridge, for the same reason as the FIT contributor:
+    //! incoming RX traffic is the only periodic event that keeps firing while
+    //! the data field page is hidden. The bridge re-emits over ANT+ at the
+    //! rate of arriving frames - never at the rate of the screen.
+    public function setBridge(bridge as AntBridge?) as Void {
+        _bridge = bridge;
     }
 
     //! Stops the traffic. The manager object itself is kept (its profiles stay
@@ -290,6 +299,10 @@ class BleManager extends BluetoothLowEnergy.BleDelegate {
             var fit = _fit;
             if (fit != null) {
                 fit.update(_model);
+            }
+            var b = _bridge;
+            if (b != null) {
+                b.onBleFrame();
             }
         } catch (ex) {
             WatchUi.requestUpdate();

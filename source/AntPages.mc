@@ -108,7 +108,12 @@ class AntPages {
     //! série de 32 bits est le numéro d'appareil du canal : c'est ainsi que
     //! device_info.serial_number du .FIT portera 252.
     public static function bpProductPage() as Array<Number> {
-        var serial = $.NUMBER_BP;
+        return productPage($.NUMBER_BP);
+    }
+
+    //! La même page pour l'autre canal : le série est le numéro d'appareil,
+    //! donc le LEV porte 253 et le .FIT nomme les deux appareils.
+    public static function productPage(serial as Number) as Array<Number> {
         return [
             0x51,
             $.INVALID,
@@ -441,6 +446,19 @@ function profileIdentityTest(logger as Test.Logger) as Boolean {
     Test.assertEqualMessage(16, $.NETWORK_KEY_128.size(), "ANT+ key on 128 bits");
     Test.assertEqualMessage(0xB9, $.NETWORK_KEY_64[0], "first ANT+ key byte");
     Test.assertEqualMessage(0, $.NETWORK_KEY_128[8], "128-bit key is the 64-bit one zero-padded");
+    return true;
+}
+
+(:test)
+function productPageSerialTest(logger as Test.Logger) as Boolean {
+    // Le second canal porte sa propre identité : sans le 253 dans cette page,
+    // le .FIT nommerait le Bicycle Power deux fois et l'appareil LEV resterait
+    // anonyme.
+    var p = $.AntPages.productPage(253);
+    Test.assertEqualMessage(0x51, p[0], "product page for any channel");
+    Test.assertEqualMessage(253, p[4] + (p[5] << 8) + (p[6] << 16) + (p[7] << 24),
+        "serial follows the channel's device number");
+    Test.assertEqualMessage(252, $.AntPages.bpProductPage()[4], "the BP page keeps 252");
     return true;
 }
 
