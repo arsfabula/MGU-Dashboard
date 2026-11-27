@@ -366,3 +366,64 @@ l'utilisateur (`gvfsd-mtp`, `pkill -x gvfsd-mtp` si bloqué).
    configuration connue bonne, `tx.df1` le modèle de cycle de vie (pas de cadence), `tx.edgk` /
    `tx.edgpk` / `tx.edgp` les négatifs documentés. Son README est le détail chronologique ; ce
    document est l'état.
+
+---
+
+## 11. Sorties du 2026‑11‑27 : ce que les quatre `.FIT` et le journal disent
+
+Le produit 0.1.0 (pont par défaut activé) a été monté deux fois. Les fichiers sont copiés dans
+`ebike-sandbox/t1-bikepower/logs/` : `25212883695` = epix sortie 1, `25213627839` = epix sortie 2,
+`25213688396` / `25213688432` = Edge (mêmes tailles que `E:\Garmin\Activities\2026‑11‑27‑*.fit`).
+Journal de l'appareil : 27 lignes, `E:\Garmin\Apps\LOGS\MGUDASH.TXT` (il tourne, la tête est perdue).
+
+**Sortie 1 (08:31:26 → 08:45:24) — le pont tient 13 min 58 s sans une seule fermeture.**
+790 points enregistrés par l'epix, `record.power` présent 552 fois, `record.cadence` 579 fois
+(jusqu'à 111 rpm), et **`ebike_battery_level` + `ebike_travel_range` dans les points** : le canal
+LEV est bien consommé par la montre. Journal : 4751 trames émises sur 825 s = **5,75/s**, soit le
+débit des notifications RX1 ; `f=0`, jamais `CLOSED BY STACK`.
+
+**Sortie 2 (10:28:25 → 10:40:52) — la coupure vient du vélo, pas de la radio.**
+
+| heure | ce que l'epix a écrit | vitesse GPS de l'Edge |
+|---|---|---|
+| 10:36:20 | power 7 W, cadence 87 | 25,8 km/h |
+| 10:36:25‑30 | **power 0, cadence 0** (des *zéros*, pas des champs absents) | 25‑26 km/h |
+| dès 10:36:35 | power et cadence **absents** des 194 points suivants (303 s) | roule encore à 24 km/h, s'arrête à 10:37:06 |
+
+Le compteur du journal dit 2878 trames sur 747 s (3,85/s de moyenne) alors qu'au débit de la sortie 1
+il en faudrait ~4300 : **il manque ~1400 trames, c'est‑à‑dire les ~250 dernières secondes**. Le flux
+BLE du FD6D s'est tari vers 10:36 et n'a jamais repris. Côté radio, tout est resté `OPEN`, `f=0` : la
+pile n'a rien fermé, elle n'avait plus rien à émettre.
+
+**La session « `n=3` \| `ANT LEV WAIT` » est la signature du pompage.** Sans trame BLE entrante, le
+pont n'émet que sa salve de démarrage (3 trames) et **le canal LEV n'est jamais demandé** — il est
+créé dans `onBleFrame`. Un récepteur en recherche a besoin des pages 0x50/0x51 en continu : c'est ce
+que l'utilisateur a vu (« capteurs introuvables tant que l'Edge ne redémarre pas ») — redémarrer
+re‑tire la salve, et l'epix l'a vue à cet instant.
+
+**Échelle de la puissance — preuve négative, ne pas reprendre cette piste.** L'encodage est fidèle
+1:1 sur matériel réel : le banc (v0.0.14) émettait une rampe 120→240 W / 60→100 rpm, le `.FIT` de
+l'epix porte 140→236 W, régression **+3,95 W/s** contre +4,00 W/s émis, max 236 W identique
+(`ebike-sandbox/t1-bikepower/README.md` §v0.0.14). Table 8‑1 de `bicycle-power-5.1.txt:1260` :
+octets 6‑7 = puissance instantanée en 1 W, et `AntPages.bpPowerPage` est conforme, testée octet par
+octet. Un facteur ~10 observé à l'œil entre l'écran de l'Edge et celui de l'epix ne peut donc pas
+être une échelle dans le pont. Ce qui reste à départager **par la valeur émise journalisée** : soit
+les deux écrans ne montrent pas la même grandeur (`powerW3s` moyenne 3 s vs `motorPowerW`, vu 10‑470 W
+dans `docs/PROTOCOL.md`), soit le FD6D sous‑déclare son `TreadlePower` — les 7‑22 W à 76‑88 rpm
+(couple 0,8‑2,8 N·m) ne suffisent pas à tenir 26 km/h (~170 W nécessaires), alors que la trame
+témoin `docs/PROTOCOL.md:122` disait 120 W à 23,1 km/h.
+
+**`.FIT` de l'Edge : pas de `record.power` ni `record.cadence`** (cols absentes sur les deux sorties)
+— rappel de la limite : une app de champ de données latérale n'enregistre pas ses champs developer
+tant qu'elle n'est pas publiée.
+
+**Outils ajoutés au banc** (`t1-bikepower/tools/`), sans dépendance, réutilisables tels quels :
+
+```sh
+python3 tools/fitgap.py <a.fit> <b.fit>            # intervalles avec/sans données capteur, trous, distribution
+python3 tools/fitrow.py <a.fit> 09:35:50 09:37:20 5  # point par point, « valeur 0 » vs « champ absent »
+```
+
+La seconde distinction est la clé de lecture : une valeur 0 veut dire que la source a dit 0, un champ
+absent signifie que le récepteur n'avait plus de page. C'est ce qui a permis de dater la coupure au
+flux BLE plutôt qu'à la radio.

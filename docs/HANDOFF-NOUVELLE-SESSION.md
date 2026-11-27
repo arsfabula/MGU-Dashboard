@@ -588,6 +588,25 @@ voir piège #18.
      vers les réglages est trouvé (à chercher : cycle de vie de l'app sur Edge,
      ou variante d'entrée de réglages). Ne pas « corriger » le défaut sans
      avoir résolu ce point.
+26. **Le FD6D ne notifie presque plus quand la bicyclette est immobile (mesuré
+     2026-11-27 sur les deux sorties)** : 5,75 notifications/s en roue, ~0,4/s
+     une fois à l'arrêt — les compteurs du journal (`n=`) et les `.FIT` le
+     disent l'un et l'autre. Avant de se taire, le capteur a annoncé 0 W / 0 rpm
+     alors que le GPS de l'Edge marquait encore 25,8 km/h. Conséquence pour le
+     pont : pomé par les trames BLE uniquement, il se tait avec le vélo, l'epix
+     déclare le canal perdu en quelques secondes (champs **absents** du `.FIT`,
+     à ne pas confondre avec des 0), et le second canal n'est même jamais
+     demandé. Le pompage de secours (cycle de dessin du champ, garde-fou
+     `System.getTimer`) est la réponse mesurée, pas une idée.
+27. **Un doute d'échelle sur une valeur ANT+ se juge sur la valeur émise, pas
+     sur l'encodage** : `AntPages.bpPowerPage` est conforme à la Table 8‑1 et le
+     banc a prouvé le trajet fidèle 1:1 (rampe émise 120→240 W, `.FIT` de
+     l'epix 140→236 W, pente +3,95 vs +4,00 W/s — README `ebike-sandbox`
+     v0.0.14). Donc si l'écran de l'Edge et celui de l'epix diffèrent d'un
+     facteur ~10, la réponse est dans **ce qui a été posé dans les octets à ce
+     moment-là** (`powerW3s` moyenne 3 s vs `motorPowerW`, ou le FD6D
+     lui-même) — l'outil est de journaliser la valeur émise, jamais de retoucher
+     l'encodage.
 
 ---
 
