@@ -278,6 +278,29 @@ taille du corps aux octets 4‑8 ; magie `.FIT` en 8‑12 ; contrôle
 `recoupement records ↔ session/lap` (les maxima doivent tomber juste) ; horodatages FIT =
 secondes UTC depuis 1989‑12‑31.
 
+### Le journal de l'appareil, format 0.1.1 (instrumentation temporaire)
+
+Depuis 0.1.1, `MGUDASH.TXT` porte trois lignes de plus, et deux lignes de moins. C'est la monture
+qui doit fermer les deux questions ouvertes (§11) ; **elle sera retirée après la sortie**, ce
+paragraphe avec elle.
+
+- `HB t=<s> rx1=<n> age=<ms> w=<W> cad=<rpm> mot=<W> sent=<n> open=<0-2>` — toutes les 30 s.
+  `w=`/`cad=` sont exactement les valeurs posées dans la page 0x10 (`emitBpPower`), `mot=` la
+  puissance moteur que l'Edge affiche dans sa cellule « Moteur » : c'est ce qui départage
+  « les deux écrans ne montrent pas la même grandeur » de « le FD6D sous-déclare ». `rx1=` compte
+  les notifications RX1 réellement reçues — le débit du vélo, à comparer à `sent=` et aux frames
+  `.FIT` ; `age=` donne l'âge du modèle en ms (`2147483647` = jamais rien reçu).
+- `EVT mid=<id> <octets hex>` — tout message radio qui n'est ni la fermeture décodée ni un accusé
+  d'émission (`isTxAck` : 0x40, tag RF 0x01, code 1). Dans le budget `LOG_LIMIT` par canal.
+- `BLE UP` / `BLE DOWN` — les transitions du lien BLE, là où `_model.connected` bascule. La
+  sortie 2 n'avait aucune de ces lignes : « le lien était-il encore ouvert à 10:36 ? » se lira.
+
+Ne sont plus journalisés : `REC START/STOP/RESUME/PAUSE` et `APP STOP` (les récaps `logSummary`,
+premier rognage autorisé par le plan — la ligne HB, tous les 30 s, porte `open=` en continu).
+La cellule d'écran « ANT+ x/2 » (décision D7) est sortie du produit : l'indicateur visible est
+devenu « -- » sur toute valeur périmée, et l'âge se lit dans `age=`. Les lignes `ANT BP TRY/OPEN/
+FAIL/CLOSED BY STACK` restent inchangées.
+
 ---
 
 ## 8. Copier le banc sur Windows, et ce que le simulateur décide (ou pas)

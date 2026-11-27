@@ -11,6 +11,10 @@ class EbikeDataField extends WatchUi.DataField {
     private var _demo as DemoManager?;
     private var _fit as EbikeFitContributor?;
     private var _bridge as AntBridge?;
+    //! Indicateur de dessin : vrai quand le modèle n'a rien reçu depuis
+    //! $.STALE_MS. Posé une fois par onUpdate, lu par _fmt0 (une seule
+    //! application du seuil, pas une par cellule).
+    private var _drawStale as Boolean = false;
 
     public function initialize(model as EbikeData, ble as BleManager?, demo as DemoManager?, bridge as AntBridge?) {
         DataField.initialize();
@@ -26,18 +30,6 @@ class EbikeDataField extends WatchUi.DataField {
         if (ble != null) {
             ble.setFitContributor(fit);
         }
-    }
-
-    //! The recorder transitions are journaled with both ANT+ channel states on
-    //! one line each: this is the evidence that the channels survive the
-    //! activity itself (the question the bench closed, re-checked per ride).
-    //! Never called per frame - transitions only.
-    private function _recorderEvent(what as String) as Void {
-        var bridge = _bridge;
-        if (bridge == null) {
-            return;
-        }
-        bridge.logSummary(what);
     }
 
     //! Best available rider FTP in watts for the gauge scale: the explicit
@@ -61,7 +53,6 @@ class EbikeDataField extends WatchUi.DataField {
         if (fit != null) {
             fit.onTimerStart();
         }
-        _recorderEvent("REC START");
     }
 
     public function onTimerResume() as Void {
@@ -69,7 +60,6 @@ class EbikeDataField extends WatchUi.DataField {
         if (fit != null) {
             fit.onTimerResume();
         }
-        _recorderEvent("REC RESUME");
     }
 
     public function onTimerPause() as Void {
@@ -77,7 +67,6 @@ class EbikeDataField extends WatchUi.DataField {
         if (fit != null) {
             fit.onTimerPause();
         }
-        _recorderEvent("REC PAUSE");
     }
 
     public function onTimerStop() as Void {
@@ -85,7 +74,6 @@ class EbikeDataField extends WatchUi.DataField {
         if (fit != null) {
             fit.onTimerStop();
         }
-        _recorderEvent("REC STOP");
     }
 
     public function onTimerLap() as Void {
@@ -287,6 +275,12 @@ class EbikeDataField extends WatchUi.DataField {
         var showLabels = EbikeConfig.showLabels();
         var ftp = _resolveFtp();
 
+        //! Un seul jugement de fraîcheur par dessin : l'indicateur est posé
+        //! ici, _fmt0 l'applique à chaque nombre.  Mesure sortie n° 2 : une
+        //! valeur que plus personne ne rafraîchit n'est pas une valeur -
+        //! l'écran doit le dire, et l'air ANT+ dit exactement la même chose
+        //! (marqueurs invalides). Le FIT enregistre le modèle, lui, inchangé.
+        _drawStale = model.ageMs(System.getTimer()) >= $.STALE_MS;
         var row2 = _collectRow2(model);
         var row3 = _collectRow3(model);
 
@@ -326,13 +320,7 @@ class EbikeDataField extends WatchUi.DataField {
         var yRow3 = yTitle - row3H;
         var yRow2 = yRow3 - row2H;
 
-        //! Une valeur que plus personne ne rafraîchit n'est pas une valeur :
-        //! c'est l'écran figé de la sortie n° 2 (303 s).  Le même seuil et le
-        //! même gate que l'air ANT+ (AntBridge.isFresh/sendNext) : ce que
-        //! l'écran cache est exactement ce que le pont écrit en marqueurs
-        //! invalides.  Le FIT n'est pas touché — il enregistre le modèle.
-        var fresh = model.ageMs(System.getTimer()) < $.STALE_MS;
-        var power = $.AntBridge.gate(model.powerW3s, fresh);
+        var power = _drawStale ? null : model.powerW3s;
 
         // The gauge is anchored to the whole screen (it rides the upper
         // contour), so it gets the absolute band from the field top to row 2.
@@ -382,19 +370,19 @@ class EbikeDataField extends WatchUi.DataField {
     }
 
     //! Fixed companion band under the gauge: motor power / cadence / assist.
-    //! Valeurs traversées par le même gate que la jauge et l'air ANT+ :
-    //! périmée = « -- », pas la dernière valeur répétée indéfiniment.
+    //! Les valeurs passent par _fmt0, qui applique l'indicateur de fraîcheur
+    //! posé par _drawMetrics : périmée = « -- », pas la dernière valeur
+    //! répétée indéfiniment.
     private function _collectRow2(model as EbikeData) as Array<Dictionary> {
         var cells = new [0];
-        var fresh = model.ageMs(System.getTimer()) < $.STALE_MS;
         if (EbikeConfig.isMetricEnabled($.CFG_KEY_METRIC_MOTOR_POWER)) {
-            cells.add({:label => WatchUi.loadResource(Rez.Strings.Motor), :value => _fmt0($.AntBridge.gate(model.motorPowerW, fresh)), :unit => WatchUi.loadResource(Rez.Strings.W)});
+            cells.add({:label => WatchUi.loadResource(Rez.Strings.Motor), :value => _fmt0(model.motorPowerW), :unit => WatchUi.loadResource(Rez.Strings.W)});
         }
         if (EbikeConfig.isMetricEnabled($.CFG_KEY_METRIC_CADENCE)) {
-            cells.add({:label => WatchUi.loadResource(Rez.Strings.Cadence), :value => _fmt0($.AntBridge.gate(model.cadenceRpm, fresh)), :unit => "rpm"});
+            cells.add({:label => WatchUi.loadResource(Rez.Strings.Cadence), :value => _fmt0(model.cadenceRpm), :unit => "rpm"});
         }
         if (EbikeConfig.isMetricEnabled($.CFG_KEY_METRIC_ASSIST)) {
-            cells.add({:label => WatchUi.loadResource(Rez.Strings.Assist), :value => _fmt0($.AntBridge.gate(model.assistMode, fresh)), :unit => ""});
+            cells.add({:label => WatchUi.loadResource(Rez.Strings.Assist), :value => _fmt0(model.assistMode), :unit => ""});
         }
         return cells;
     }
@@ -402,20 +390,11 @@ class EbikeDataField extends WatchUi.DataField {
     //! Fixed bottom band: battery / range.
     private function _collectRow3(model as EbikeData) as Array<Dictionary> {
         var cells = new [0];
-        var fresh = model.ageMs(System.getTimer()) < $.STALE_MS;
         if (EbikeConfig.isMetricEnabled($.CFG_KEY_METRIC_BATTERY)) {
-            cells.add({:label => WatchUi.loadResource(Rez.Strings.Battery), :value => _fmt0($.AntBridge.gate(model.batterySoc, fresh)), :unit => "%"});
+            cells.add({:label => WatchUi.loadResource(Rez.Strings.Battery), :value => _fmt0(model.batterySoc), :unit => "%"});
         }
         if (EbikeConfig.isMetricEnabled($.CFG_KEY_METRIC_RANGE)) {
-            cells.add({:label => WatchUi.loadResource(Rez.Strings.Range), :value => _fmt0($.AntBridge.gate(model.rangeKm, fresh)), :unit => "km"});
-        }
-        //! Acquisition indicator (decision D7), only when a bridge exists:
-        //! channels open out of two, and the age of the data. Off by default
-        //! means off on screen too - the row stays exactly as it was.
-        var bridge = _bridge;
-        if (bridge != null) {
-            var acell = bridge.statusCell();
-            cells.add({:label => WatchUi.loadResource(Rez.Strings.AntStatus), :value => acell[0], :unit => acell[1]});
+            cells.add({:label => WatchUi.loadResource(Rez.Strings.Range), :value => _fmt0(model.rangeKm), :unit => "km"});
         }
         return cells;
     }
@@ -694,8 +673,13 @@ class EbikeDataField extends WatchUi.DataField {
         }
     }
 
+    //! Valeur prête à dessiner : « -- » si absente OU si le modèle n'a rien
+    //! reçu depuis $.STALE_MS (l'indicateur _drawStale est posé une fois par
+    //! dessin dans _drawMetrics — même seuil, même jugement que l'air ANT+,
+    //! cf. AntBridge.isFresh/sendNext : ce que l'écran cache est exactement
+    //! ce que le pont écrit en marqueurs invalides). Le FIT n'est pas touché.
     private function _fmt0(v as Number?) as String {
-        if (v == null) {
+        if (v == null || _drawStale) {
             return "--";
         }
         return v.toString();
@@ -734,7 +718,6 @@ class EbikeField extends Application.AppBase {
     public function onStop(state as Dictionary?) as Void {
         var bridge = _bridge;
         if (bridge != null) {
-            bridge.logSummary("APP STOP");
             bridge.stop();
             _bridge = null;
         }

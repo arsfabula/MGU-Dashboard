@@ -200,43 +200,11 @@ class AntBridge {
         return n;
     }
 
-    //! L'indicateur d'acquisition (decision D7), pret a entrer dans une
-    //! cellule du champ : « 0/2 », « 1/2 » ou « 2/2 », et l'âge des données
-    //! depuis la derniere trame utile.  Le compteur de tentatives est sorti
-    //! de l'UI (il reste dans stateLine, le journal) : ce qui rendait
-    //! l'ecran lisible pendant les 303 s figees de la sortie n° 2, c'est
-    //! l'age, pas le nombre d'essais.
-    public function statusCell() as [String, String] {
-        var age = _model.ageMs(System.getTimer());
-        return [channelsOpen().toString() + "/2", ageLabel(age)];
-    }
-
-    //! Secondes entieres depuis la derniere trame, bornees a « 999s » :
-    //! AGE_UNKNOWN (rien jamais, ou tampon lu a travers le rebouclage du
-    //! timer) comme 999 s — l'afficheur ne doit jamais voir un nombre geant.
-    public static function ageLabel(age as Number) as String {
-        if (age >= $.AGE_UNKNOWN / 2) {
-            return "999s";
-        }
-        var secs = age / 1000;
-        if (secs > 999) {
-            secs = 999;
-        }
-        return secs.toString() + "s";
-    }
-
-    //! Une ligne, à la demande (événements de l'enregistreur, onStop) : l'état
-    //! des deux canaux dans un ordre fixe, pour que deux sorties se relisent
-    //! côte à côte.  Jamais appelé à chaque trame.
-    public function logSummary(what as String) as Void {
-        var bp = _bp;
-        var lev = _lev;
-        var line = bp == null ? "ANT BP NONE" : bp.stateLine();
-        line += " | ";
-        line += lev == null ? "ANT LEV WAIT" : lev.stateLine();
-        System.println(what + " " + line);
-    }
-
+    //! L'indicateur d'acquisition est SORTI de l'UI (porte de taille
+    //! enduro, 2026-11-27) : le « x/2 » et l'âge se lisent dans le journal
+    //! (HB open=/age=) et l'air lui-même porte déjà le verdict (marqueurs
+    //! invalides).  attemptsTotal/a= restent : c'est comment les tests du
+    //! pompage prouvent que le réessai tourne sans trame BLE.
     //! Une valeur fraîche passe telle quelle ; périmée, elle devient null et
     //! le constructeur de page mettra le marqueur invalide du profil.  Une
     //! donnée absente ne ferme jamais un canal.
@@ -404,38 +372,6 @@ function advanceCumTest(logger as Test.Logger) as Boolean {
     Test.assertEqualMessage(true, wrapped >= 0 && wrapped <= 0xFFFF, "stays inside 16 bits");
     Test.assertEqualMessage((65000 + 1000) & 0xFFFF, wrapped, "wraps at 65536, no clamp");
     Test.assertEqualMessage(0, $.AntBridge.advanceCum(65535, 1, 1000), "65535 + 1 J is back to 0");
-    return true;
-}
-
-(:test)
-function statusCellTest(logger as Test.Logger) as Boolean {
-    // L'indicateur d'acquisition (decision D7) : canaux ouverts sur 2, et
-    // l'âge des données - un pont qui répète les dernières valeurs doit se
-    // voir. Sans radio, sans start() : « 0/2 » et le modèle n'a rien reçu.
-    var bridge = new AntBridge(new EbikeData());
-    var cell = bridge.statusCell();
-    Test.assertEqualMessage("0/2", cell[0], "no channel counted before any acquire");
-    Test.assertEqualMessage("999s", cell[1], "a model that never spoke has no age to show");
-    return true;
-}
-
-(:test)
-function statusCellAgeTest(logger as Test.Logger) as Boolean {
-    // L'âge remplace le compteur de tentatives (l'écran figé de la sortie
-    // n° 2 devait être lisible sans le journal) : secondes entières depuis la
-    // dernière trame utile, 0 s quand c'est frais, 999 s quand rien jamais.
-    var model = new EbikeData();
-    var bridge = new AntBridge(model);
-    model.lastUpdate = System.getTimer() - 42000;
-    var cell = bridge.statusCell();
-    Test.assertEqualMessage("0/2", cell[0], "the channel count is untouched");
-    Test.assertEqualMessage("42s", cell[1], "42 s old shows 42s");
-    Test.assertEqualMessage("42s", $.AntBridge.ageLabel(42000), "pure on the number");
-    Test.assertEqualMessage("0s", $.AntBridge.ageLabel(0), "fresh shows 0s");
-    Test.assertEqualMessage("0s", $.AntBridge.ageLabel(999), "under a second is still 0s");
-    Test.assertEqualMessage("1s", $.AntBridge.ageLabel(1500), "whole seconds, truncated");
-    Test.assertEqualMessage("999s", $.AntBridge.ageLabel($.AGE_UNKNOWN), "never updated shows 999s");
-    Test.assertEqualMessage("999s", $.AntBridge.ageLabel(0x7FFFFFFE), "absurd ages are capped, never a giant");
     return true;
 }
 
