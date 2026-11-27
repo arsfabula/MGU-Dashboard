@@ -852,6 +852,14 @@ deux champs du profil LEV. Partout ailleurs, même inventaire : `power`, `cadenc
 (`TEST_WATTS = 100`), 2 min au poignet, toujours en e-bike. Aucun réappairage attendu : notre propre
 campagne est passée de 252/253 à 4660/4661 sans toucher à la montre, et elle a continué d'enregistrer.
 
+**Le journal de cette phase répond aussi à une question que ce changement pose** : deux canaux
+émetteurs avec le même numéro et des types d'appareil différents sont-ils acceptés par la pile ? Le
+pont trace chaque ouverture (`ANT BP TRY dn=… dt=11` puis `ANT LEV TRY dn=… dt=20`) et chaque ligne
+`HB` porte les compteurs `bp n` / `lv n`. Les deux canaux ouverts et les deux compteurs qui avancent
+⇒ accepté (c'est ce que fait le système de référence). Un `UnableToAcquireChannel` sur le second, ou
+un compteur figé ⇒ le runtime refuse deux maîtres au même numéro : c'est un **résultat**, pas un bug à
+poursuivre, et il vaudrait mieux revenir à deux identités et chercher ailleurs.
+
 | ce que le `.FIT` montrerait | ce que ce serait | ce qu'on ferait |
 |---|---|---|
 | `power` plat à 100 W, `cadence` à 0 | l'identité commune est ce qui débloque le canal de puissance : une activité e-bike ne prend la puissance que sur le canal du système e-bike | garder l'identité unique (produit), retirer le banc ; la question de la grandeur (§14.6) vient ensuite |
