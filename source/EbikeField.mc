@@ -182,7 +182,7 @@ class EbikeDataField extends WatchUi.DataField {
             dc.drawText(x + w / 2, y + h / 2, _stateFont(h), WatchUi.loadResource(Rez.Strings.Scanning), Graphics.TEXT_JUSTIFY_CENTER);
             return;
         }
-        if (!demoMode && model.batterySoc == null && System.getTimer() - model.lastUpdate > 10000) {
+        if (!demoMode && model.batterySoc == null && model.ageMs(System.getTimer()) > $.STALE_MS) {
             dc.drawText(x + w / 2, y + h / 2, _stateFont(h), WatchUi.loadResource(Rez.Strings.Waiting), Graphics.TEXT_JUSTIFY_CENTER);
             return;
         }
@@ -326,13 +326,21 @@ class EbikeDataField extends WatchUi.DataField {
         var yRow3 = yTitle - row3H;
         var yRow2 = yRow3 - row2H;
 
+        //! Une valeur que plus personne ne rafraîchit n'est pas une valeur :
+        //! c'est l'écran figé de la sortie n° 2 (303 s).  Le même seuil et le
+        //! même gate que l'air ANT+ (AntBridge.isFresh/sendNext) : ce que
+        //! l'écran cache est exactement ce que le pont écrit en marqueurs
+        //! invalides.  Le FIT n'est pas touché — il enregistre le modèle.
+        var fresh = model.ageMs(System.getTimer()) < $.STALE_MS;
+        var power = $.AntBridge.gate(model.powerW3s, fresh);
+
         // The gauge is anchored to the whole screen (it rides the upper
         // contour), so it gets the absolute band from the field top to row 2.
         // NB: the value fit is computed here, not inside the gauge: invoking a
         // class method from that 8-arg drawing frame crashes the simulator VM.
-        var gfit = _fitValueFont(dc, _fmt0(model.powerW3s), WatchUi.loadResource(Rez.Strings.W) + " 3s", w, yRow2 - y, showLabels);
-        gfit[:value] = _fmt0(model.powerW3s);
-        _drawPowerGauge(dc, model, safe, y, yRow2 - y, ftp, fg, showLabels, gfit);
+        var gfit = _fitValueFont(dc, _fmt0(power), WatchUi.loadResource(Rez.Strings.W) + " 3s", w, yRow2 - y, showLabels);
+        gfit[:value] = _fmt0(power);
+        _drawPowerGauge(dc, power, safe, y, yRow2 - y, ftp, fg, showLabels, gfit);
         _drawValueRow(dc, row2, x, yRow2, w, row2H, showLabels);
         _drawValueRow(dc, row3, x, yRow3, w, row3H, showLabels);
 
@@ -374,16 +382,19 @@ class EbikeDataField extends WatchUi.DataField {
     }
 
     //! Fixed companion band under the gauge: motor power / cadence / assist.
+    //! Valeurs traversées par le même gate que la jauge et l'air ANT+ :
+    //! périmée = « -- », pas la dernière valeur répétée indéfiniment.
     private function _collectRow2(model as EbikeData) as Array<Dictionary> {
         var cells = new [0];
+        var fresh = model.ageMs(System.getTimer()) < $.STALE_MS;
         if (EbikeConfig.isMetricEnabled($.CFG_KEY_METRIC_MOTOR_POWER)) {
-            cells.add({:label => WatchUi.loadResource(Rez.Strings.Motor), :value => _fmt0(model.motorPowerW), :unit => WatchUi.loadResource(Rez.Strings.W)});
+            cells.add({:label => WatchUi.loadResource(Rez.Strings.Motor), :value => _fmt0($.AntBridge.gate(model.motorPowerW, fresh)), :unit => WatchUi.loadResource(Rez.Strings.W)});
         }
         if (EbikeConfig.isMetricEnabled($.CFG_KEY_METRIC_CADENCE)) {
-            cells.add({:label => WatchUi.loadResource(Rez.Strings.Cadence), :value => _fmt0(model.cadenceRpm), :unit => "rpm"});
+            cells.add({:label => WatchUi.loadResource(Rez.Strings.Cadence), :value => _fmt0($.AntBridge.gate(model.cadenceRpm, fresh)), :unit => "rpm"});
         }
         if (EbikeConfig.isMetricEnabled($.CFG_KEY_METRIC_ASSIST)) {
-            cells.add({:label => WatchUi.loadResource(Rez.Strings.Assist), :value => _fmt0(model.assistMode), :unit => ""});
+            cells.add({:label => WatchUi.loadResource(Rez.Strings.Assist), :value => _fmt0($.AntBridge.gate(model.assistMode, fresh)), :unit => ""});
         }
         return cells;
     }
@@ -391,14 +402,15 @@ class EbikeDataField extends WatchUi.DataField {
     //! Fixed bottom band: battery / range.
     private function _collectRow3(model as EbikeData) as Array<Dictionary> {
         var cells = new [0];
+        var fresh = model.ageMs(System.getTimer()) < $.STALE_MS;
         if (EbikeConfig.isMetricEnabled($.CFG_KEY_METRIC_BATTERY)) {
-            cells.add({:label => WatchUi.loadResource(Rez.Strings.Battery), :value => _fmt0(model.batterySoc), :unit => "%"});
+            cells.add({:label => WatchUi.loadResource(Rez.Strings.Battery), :value => _fmt0($.AntBridge.gate(model.batterySoc, fresh)), :unit => "%"});
         }
         if (EbikeConfig.isMetricEnabled($.CFG_KEY_METRIC_RANGE)) {
-            cells.add({:label => WatchUi.loadResource(Rez.Strings.Range), :value => _fmt0(model.rangeKm), :unit => "km"});
+            cells.add({:label => WatchUi.loadResource(Rez.Strings.Range), :value => _fmt0($.AntBridge.gate(model.rangeKm, fresh)), :unit => "km"});
         }
         //! Acquisition indicator (decision D7), only when a bridge exists:
-        //! channels open out of two, and the attempt counter. Off by default
+        //! channels open out of two, and the age of the data. Off by default
         //! means off on screen too - the row stays exactly as it was.
         var bridge = _bridge;
         if (bridge != null) {
@@ -493,7 +505,7 @@ class EbikeDataField extends WatchUi.DataField {
     //! NB: this frame is big and the simulator VM stack is shallow, so NO user
     //! class method may be invoked from here (not even _fmt0): the formatted
     //! value and the font fit are both handed in through `fit`.
-    private function _drawPowerGauge(dc as Dc, model as EbikeData, safe as Dictionary, gaugeY as Number, gaugeH as Number, ftp as Number, fg as ColorType, showLabels as Boolean, fit as Dictionary) as Void {
+    private function _drawPowerGauge(dc as Dc, power as Number?, safe as Dictionary, gaugeY as Number, gaugeH as Number, ftp as Number, fg as ColorType, showLabels as Boolean, fit as Dictionary) as Void {
         var value = fit[:value] as String;
         var wid = WatchUi.loadResource(Rez.Strings.W);
         var vf = fit[:valueFont] as FontType;
@@ -566,8 +578,9 @@ class EbikeDataField extends WatchUi.DataField {
         // center line is exactly FTP, so an extra tick just looks like a glitch.
 
         // Partial needle: a short radial stub just inside the arc, at the
-        // current power, clamped at the gauge ends (0 and 2*FTP).
-        var power = model.powerW3s;
+        // current power, clamped at the gauge ends (0 and 2*FTP).  `power`
+        // arrives already gated by the caller: stale means no needle, exactly
+        // like the "--" drawn in its number slot.
         if (power != null) {
             var f = power.toFloat() / (2.0 * ftp);
             if (f < 0.0) {
