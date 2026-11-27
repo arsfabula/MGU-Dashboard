@@ -27,4 +27,5 @@
     <string id="DemoMode">Mode démo</string>
     <string id="Labels">Libellés</string>
     <string id="AntBridge">Pont ANT+</string>
+    <string id="AntStatus">ANT+</string>
 </resources>

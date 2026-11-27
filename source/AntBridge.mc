@@ -147,6 +147,14 @@ class AntBridge {
         return n;
     }
 
+    //! L'indicateur d'acquisition (decision D7), pret a entrer dans une
+    //! cellule du champ : « 0/2 », « 1/2 » ou « 2/2 », et le compteur de
+    //! tentatives total - les reprises apres fermeture par la pile doivent
+    //! etre visibles sans lire le journal.
+    public function statusCell() as [String, String] {
+        return [channelsOpen().toString() + "/2", "a" + attemptsTotal().toString()];
+    }
+
     //! Une ligne, à la demande (événements de l'enregistreur, onStop) : l'état
     //! des deux canaux dans un ordre fixe, pour que deux sorties se relisent
     //! côte à côte.  Jamais appelé à chaque trame.
@@ -327,6 +335,18 @@ function advanceCumTest(logger as Test.Logger) as Boolean {
     Test.assertEqualMessage(true, wrapped >= 0 && wrapped <= 0xFFFF, "stays inside 16 bits");
     Test.assertEqualMessage((65000 + 1000) & 0xFFFF, wrapped, "wraps at 65536, no clamp");
     Test.assertEqualMessage(0, $.AntBridge.advanceCum(65535, 1, 1000), "65535 + 1 J is back to 0");
+    return true;
+}
+
+(:test)
+function statusCellTest(logger as Test.Logger) as Boolean {
+    // L'indicateur d'acquisition (decision D7) : canaux ouverts sur 2, et le
+    // compteur de tentatives prefixe « a » - un pont qui reessaie en
+    // permanence doit se voir. Sans radio, sans start() : tout a zero.
+    var bridge = new AntBridge(new EbikeData());
+    var cell = bridge.statusCell();
+    Test.assertEqualMessage("0/2", cell[0], "no channel counted before any acquire");
+    Test.assertEqualMessage("a0", cell[1], "no attempt counted either");
     return true;
 }
 

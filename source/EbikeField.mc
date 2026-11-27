@@ -389,6 +389,14 @@ class EbikeDataField extends WatchUi.DataField {
         if (EbikeConfig.isMetricEnabled($.CFG_KEY_METRIC_RANGE)) {
             cells.add({:label => WatchUi.loadResource(Rez.Strings.Range), :value => _fmt0(model.rangeKm), :unit => "km"});
         }
+        //! Acquisition indicator (decision D7), only when a bridge exists:
+        //! channels open out of two, and the attempt counter. Off by default
+        //! means off on screen too - the row stays exactly as it was.
+        var bridge = _bridge;
+        if (bridge != null) {
+            var acell = bridge.statusCell();
+            cells.add({:label => WatchUi.loadResource(Rez.Strings.AntStatus), :value => acell[0], :unit => acell[1]});
+        }
         return cells;
     }
 
