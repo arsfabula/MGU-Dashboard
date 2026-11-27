@@ -450,3 +450,46 @@ python3 tools/fitrow.py <a.fit> 09:35:50 09:37:20 5  # point par point, « valeu
 La seconde distinction est la clé de lecture : une valeur 0 veut dire que la source a dit 0, un champ
 absent signifie que le récepteur n'avait plus de page. C'est ce qui a permis de dater la coupure au
 flux BLE plutôt qu'à la radio.
+
+### Sortie 3 (13:38:43 → 13:51:08) avec la monture instrumentée 0.1.1 — la question d'échelle est close
+
+Journal complet retrouvé (`MGUDASH.BAK` + `MGUDASH.TXT`), `.FIT` copiés : `25215135653` = epix,
+`25215441582` = Edge. Le premier démarrage est resté coincé trois minutes et plus (pitfall 28,
+`rx1=0 age=2147483647` malgré `BLE UP`) ; après redémarrage de l'Edge, sortie normale.
+
+**Les correctifs du plan tiennent sur le terrain.** Le pompage : `sent=` continue de monter à travers
+chaque arrêt (2 623 → 2 785 avec `age=1220`) — « les pauses n'ont pas interrompu la transmission »,
+confirmé par l'utilisateur et par le compteur. La reprise après extinction du vélo : le journal porte
+`BLE DOWN`/`BLE UP`, puis la chaîne `ANT BP TRY → OPEN (a=1)` — le pont a rouvert seul un canal que
+la pile avait fermé, sans trame BLE pour le pousser. L'affichage périmé : pendant le démarrage bloqué,
+`w=- cad=- mot=-` à l'antenne et « En attente… » à l'écran, exactement le comportement voulu.
+
+**Identité prouvée, encore.** `device_info` de l'epix : type ANT 11 et type 20 `serial_number=253`,
+`product=21553`, `software_version=0.1` — c'est le pont, et pas le LEV natif du vélo (aucun autre
+capteur `antplus` dans le fichier). Cadence fidèle : `session.max_cadence=102` = le `HB cad=102` de
+t=105 ; `ebike_battery_level` et `ebike_travel_range` dans les records = nos pages LEV consommées.
+
+**Le facteur ~10 n'est pas dans le pont : c'est la réception.** Points à l'appui, tous mesurés sur
+`25215135653_ACTIVITY.fit` :
+
+- `fitgap` : l'epix alterne segments avec et sans données capteur pendant TOUTE la sortie — trous de
+  23, 67, 70, 46 s — alors que le journal donne `open=2` et `sent=` croissant en continu. Quand le
+  lien est perdu, les champs `power`/`cadence` sont **absents** ou à 0/0 (décay de la montre), pas
+  faux.
+- Quand elle reçoit, la montre enregistre la puissance **filtrée/atténuée** : `HB w=50…80` (à
+  cadence 58‑78) → `power` 2…22 ; `HB w=180` (t=588) → `power` 52…55, qui est le `session.max_power`
+  de toute la sortie. Le rapport varie (0,13 à 0,35) : une erreur d'échelle serait constante, un taux
+  de trames reçues varie — c'est le second cas.
+- L'`accumulated_power` du record est calculé par la montre (2 378 → 2 635 J sur 6 s), pas notre
+  cumul : la montre reconstruit sa propre intégrale à partir de ce qu'elle reçoit effectivement.
+- Les lignes `EVT` des deux canaux portent un périphérique étranger : événement RF code 3
+  (`01 03 00 00 90 51 18 02`, n° 0x02185190) et des pages LEV `0x4e` que nous n'émettons jamais.
+  Le moyeu Bosch du vélo discute sur le même RF 57 que nos deux maîtres : la teneur de cette
+  contention dans les trous de réception n'est **pas mesurée**, c'est la première piste de la
+  prochaine campagne (avec la position montre/Edge).
+
+Ce que la monture instrumentée a coûté : `EVT mid=…` inonde le budget du journal (5 Ko tournent en
+~100 lignes) — au retrait de l'instrumentation, garder `BLE UP/DOWN` et `HB`, supprimer `EVT` ou le
+limiter aux codes non vus. Le prochain banc qui compte est celui de la **réception** : compter les
+trames réellement arrivées à la montre, pas les trames posées sur l'antenne.
+

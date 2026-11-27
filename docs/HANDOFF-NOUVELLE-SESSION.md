@@ -606,7 +606,20 @@ voir piège #18.
      facteur ~10, la réponse est dans **ce qui a été posé dans les octets à ce
      moment-là** (`powerW3s` moyenne 3 s vs `motorPowerW`, ou le FD6D
      lui-même) — l'outil est de journaliser la valeur émise, jamais de retoucher
-     l'encodage.
+     l'encodage. Mesuré clos le 2026‑11‑27 après la troisième sortie (0.1.1) :
+     les lignes `HB w=` portent exactement ce qui est à l'antenne, et l'écart
+     vient de la **réception** côté montre — voir `HANDOFF-ANT-BRIDGE.md` §11.
+ 28. **Le lien BLE peut s'établir sans jamais notifier (mesuré 2026‑11‑27,
+     premier démarrage de la monture 0.1.1)** : deux lignes `BLE UP` dans le
+     journal, `connected` vrai, et pourtant `rx1=0` et `age=2147483647` pendant
+     plus de trois minutes — l'écran passe correctement de « Recherche… » à
+     « En attente… » (garde stale, conçue pour ça), le pont émet ses marqueurs
+     invalides, mais aucune donnée du vélo n'arrive. Un seul redémarrage de
+     l'Edge débloque ; le second démarrage est immédiat. Ce n'est ni le pont ni
+     la garde : c'est l'abonnement GATT qui s'est établi creux. Ce qui manque
+     au produit : un réarme (re‑scan / re‑abonnement) quand `connected` est
+     vrai mais qu'aucune trame RX1 n'est arrivée depuis N secondes — à ce
+     jour, seule la coupure manuelle du lien (`BLE DOWN`) est traitée.
 
 ---
 
