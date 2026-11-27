@@ -163,7 +163,7 @@ class AntBridge {
                 _model.motorPowerW,
                 sent,
                 channelsOpen()
-            )
+            ) + $.AntBridge.radioSuffix(bp, lev)
         );
     }
 
@@ -238,6 +238,31 @@ class AntBridge {
             return "-";
         }
         return v.toString();
+    }
+
+    //! Les compteurs radio, PAR canal (la source est AntChannel.tally).  C'est
+    //! la campagne de réception qui les lit, à la seconde près, contre le .FIT
+    //! de la montre : « open=2 » ne dit pas lequel des deux se tait ni lequel
+    //! est confirmé.  Vocabulaire repris de stateLine() — « n= » est le nombre
+    //! de trames émises ; ack = confirmées par un pair, rf = événements RF
+    //! autres que la fermeture, rd = pages d'un autre émetteur reçues sur
+    //! notre canal.  BP d'abord, LEV ensuite : convention relue par
+    //! hbparse.py et décrite dans docs/HANDOFF-ANT-BRIDGE.md §7.  Un canal
+    //! jamais demandé (LEV_DISABLED de la campagne, ou jamais accordé) rend des
+    //! zéros — jamais une exception, cette ligne est écrite dans le battement
+    //! du dessin.
+    public static function radioSuffix(bp as AntChannel?, lev as AntChannel?) as String {
+        return " bp" + _radioOf(bp) + " lv" + _radioOf(lev);
+    }
+
+    private static function _radioOf(ch as AntChannel?) as String {
+        if (ch == null) {
+            return " n=0 ack=0 rf=0 rd=0";
+        }
+        return " n=" + ch.sent().toString()
+            + " ack=" + ch.acked().toString()
+            + " rf=" + ch.rfEvents().toString()
+            + " rd=" + ch.foreignPages().toString();
     }
 
     //! Le cumul d'énergie en joules, intégration de la puissance instantanée.
@@ -395,6 +420,31 @@ function hbLineCarriesEmittedValues(logger as Test.Logger) as Boolean {
     Test.assertEqualMessage(true, line.find("open=2") >= 0, "channels held");
     var blank = $.AntBridge.hbLine(30, 0, 2147483647, null, null, null, 0, 0);
     Test.assertEqualMessage(true, blank.find("w=-") >= 0, "a never-received value prints dash, never a fake 0");
+    return true;
+}
+
+(:test)
+function radioSuffixCarriesPerChannelCounters(logger as Test.Logger) as Boolean {
+    // La campagne de réception (design ant-reception) relit le journal à la
+    // seconde près contre le .FIT de la montre : « open=2 » ne dit pas QUEL
+    // canal se tait ni lequel est confirmé.  Les compteurs sont donc Par canal
+    // et nommés, et un canal absent rend des zéros — jamais une exception,
+    // car _heartbeat tourne dans le même battement que le dessin.
+    var bp = new AntChannel("ANT BP", $.TYPE_BP, $.NUMBER_BP, $.PERIOD_BP);
+    var lev = new AntChannel("ANT LEV", $.TYPE_LEV, $.NUMBER_LEV, $.PERIOD_LEV);
+    bp.tally(0x40, [0x01, 1, 0x46]);
+    bp.tally(0x40, [0x01, 1, 0x46]);
+    bp.tally(0x40, [0x01, 3, 0x00, 0x00, 0x90, 0x51, 0x18, 0x02]);
+    bp.tally(0x40, [0x4e, 0x00, 0x30, 0x00, 0xbf, 0x00, 0x00, 0x20]);
+    var s = $.AntBridge.radioSuffix(bp, lev);
+    Test.assertEqualMessage(true, s.find("bp n=0 ack=2 rf=1 rd=1") >= 0, "the BP channel, by name");
+    Test.assertEqualMessage(true, s.find("lv n=0 ack=0 rf=0 rd=0") >= 0, "the LEV channel, zero by default");
+    Test.assertEqualMessage(true, $.AntBridge.radioSuffix(bp, null).find("lv n=0") >= 0, "a channel never asked for reads as zeros");
+    Test.assertEqualMessage(true, $.AntBridge.radioSuffix(null, null).find("bp n=0") >= 0, "no channel at all still prints");
+    // Budget : le journal de l'appareil fait ~5 ko et tourne.  Une ligne par
+    // battement de 10 s sur 8 minutes doit tenir dans les deux fichiers.
+    var line = $.AntBridge.hbLine(300, 600, 120, 180, 95, 240, 1200, 2) + $.AntBridge.radioSuffix(bp, lev);
+    Test.assertEqualMessage(true, line.length() < 200, "one heartbeat line stays far under the journal budget");
     return true;
 }
 

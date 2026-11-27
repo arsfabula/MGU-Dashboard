@@ -280,23 +280,35 @@ secondes UTC depuis 1989‑12‑31.
 
 ### Le journal de l'appareil, format 0.1.1 (instrumentation temporaire)
 
-Depuis 0.1.1, `MGUDASH.TXT` porte trois lignes de plus, et deux lignes de moins. C'est la monture
-qui doit fermer les deux questions ouvertes (§11) ; **elle sera retirée après la sortie**, ce
-paragraphe avec elle.
+Depuis 0.1.1, `MGUDASH.TXT` porte deux lignes de plus (la ligne `HB` et les transitions BLE), et
+deux lignes de moins. C'est la monture qui doit fermer les deux questions ouvertes (§11) ; **elle
+sera retirée après la campagne**, ce paragraphe avec elle.
 
-- `HB t=<s> rx1=<n> age=<ms> w=<W> cad=<rpm> mot=<W> sent=<n> open=<0-2>` — toutes les 30 s.
+- `HB t=<s> rx1=<n> age=<ms> w=<W> cad=<rpm> mot=<W> sent=<n> open=<0-2> bp n=<n> ack=<n> rf=<n> rd=<n> lv n=<n> ack=<n> rf=<n> rd=<n>`
+  — toutes les 10 s depuis la campagne de réception (avant : 30 s, et sans les deux suffixes).
   `w=`/`cad=` sont exactement les valeurs posées dans la page 0x10 (`emitBpPower`), `mot=` la
   puissance moteur que l'Edge affiche dans sa cellule « Moteur » : c'est ce qui départage
   « les deux écrans ne montrent pas la même grandeur » de « le FD6D sous-déclare ». `rx1=` compte
   les notifications RX1 réellement reçues — le débit du vélo, à comparer à `sent=` et aux frames
   `.FIT` ; `age=` donne l'âge du modèle en ms (`2147483647` = jamais rien reçu).
-- `EVT mid=<id> <octets hex>` — tout message radio qui n'est ni la fermeture décodée ni un accusé
-  d'émission (`isTxAck` : 0x40, tag RF 0x01, code 1). Dans le budget `LOG_LIMIT` par canal.
+  Les deux suffixes sont **par canal** (`bp` puis `lv`, convention relue par `hbparse.py`) : la
+  source en est `AntChannel.tally`, et c'est ce que la pile radio répond à *nos* trames —
+  `n=` trames émises (même vocabulaire que `stateLine`), `ack=` confirmées par un pair
+  (événement RF `01 01`), `rf=` événements RF d'un autre code que la fermeture (dont le `01 03`
+  que la sortie 3 portait 116 fois sur le BP et 61 sur le LEV), `rd=` **page reçue sur notre
+  canal**, donc émise par un autre appareil (les pages `0x4E` LEV Main et `0x41` Extended ID).
+  Un canal jamais demandé (monture `LEV_DISABLED` de la phase B, ou jamais accordé) rend des
+  zéros. Les compteurs sont absolus et monotones : les taux se calculent hors de l'appareil, sur
+  le journal, jamais en empilant des lignes.
+- ~~`EVT mid=<id> <octets hex>`~~ — retiré pour la campagne : ces lignes disaient déjà tout des
+  trois formes ci-dessus et consommaient l'essentiel des 5 ko du journal, qui tourne en `.BAK`.
+  Les compteurs les remplacent exactement, en 60 octets par battement.
 - `BLE UP` / `BLE DOWN` — les transitions du lien BLE, là où `_model.connected` bascule. La
   sortie 2 n'avait aucune de ces lignes : « le lien était-il encore ouvert à 10:36 ? » se lira.
 
 Ne sont plus journalisés : `REC START/STOP/RESUME/PAUSE` et `APP STOP` (les récaps `logSummary`,
-premier rognage autorisé par le plan — la ligne HB, tous les 30 s, porte `open=` en continu).
+premier rognage autorisé par le plan — la ligne HB, tous les 10 s depuis la campagne, porte
+`open=` en continu).
 La cellule d'écran « ANT+ x/2 » (décision D7) est sortie du produit : l'indicateur visible est
 devenu « -- » sur toute valeur périmée, et l'âge se lit dans `age=`. Les lignes `ANT BP TRY/OPEN/
 FAIL/CLOSED BY STACK` restent inchangées.
