@@ -68,6 +68,12 @@ const RETRY_FRAMES = 5;
 // vélo se tait (~0,4/s).
 const PUMP_MIN_MS = 250;
 
+//! Instrumentation temporaire (monture de sortie, retiree une fois la
+//! question du facteur ~10 fermee) : une ligne d'etat complete toutes les
+//! 30 s — le journal de l'appareil tourne a ~5 ko, 30 s est le pas qui
+//! laisse les transitions lisibles.
+const HB_MS = 30000;
+
 class AntPages {
     //! Common Page 16 (0x10) - Power Only, Table 8-1 : compteur d'événement sur
     //! 7 bits (bit 7 = Pedal Differentiation, non supporté), octet 2 réservé à
@@ -310,6 +316,26 @@ class AntSchedule {
             return true;
         }
         return now - lastBeatMs >= $.PUMP_MIN_MS;
+    }
+
+    //! Battement de la ligne d'instrumentation (temporaire) : même règle de
+    //! rebouclage que pumpDue, jamais une attente négative.
+    public static function hbDue(now as Number, lastHbMs as Number) as Boolean {
+        if (now < lastHbMs) {
+            return true;
+        }
+        return now - lastHbMs >= $.HB_MS;
+    }
+
+    //! Accusé d'émission : trame 0x40 taggée événement RF (0x01) de code 1.
+    //! C'est la réponse la plus fréquente du radio — elle ne doit pas
+    //! inonder le journal ; la fermeture (code 7) a son propre chemin, et
+    //! tout le reste est une surprise à lire.
+    public static function isTxAck(messageId as Number?, payload as Array<Number>) as Boolean {
+        if (messageId == null || messageId != 0x40) {
+            return false;
+        }
+        return payload.size() > 1 && payload[0] == 0x01 && payload[1] == 1;
     }
 }
 
@@ -600,6 +626,34 @@ function pumpDueTest(logger as Test.Logger) as Boolean {
     // battement, c'est le rebouclage - le pompage reprend, jamais bloqué.
     Test.assertEqualMessage(true, $.AntSchedule.pumpDue(100, 900), "wrap means due, never a negative wait");
     Test.assertEqualMessage(true, $.AntSchedule.pumpDue(300, 0), "first beat after startup is due");
+    return true;
+}
+
+(:test)
+function hbDueTest(logger as Test.Logger) as Boolean {
+    // Le battement de journalisation temporaire (monture d'instrumentation,
+    // retiree apres la sortie) : une ligne toute les 30 s, pas a chaque
+    // battement - le journal de l'appareil tourne a ~5 ko.
+    Test.assertEqualMessage(30000, $.HB_MS, "one heartbeat every 30 s");
+    Test.assertEqualMessage(true, $.AntSchedule.hbDue(31000, 1000), "due after 30 s");
+    Test.assertEqualMessage(false, $.AntSchedule.hbDue(30999, 1000), "not a millisecond early");
+    Test.assertEqualMessage(true, $.AntSchedule.hbDue(100, 5000), "timer wrap is due, never a negative wait");
+    return true;
+}
+
+(:test)
+function txAckTest(logger as Test.Logger) as Boolean {
+    // L'accuse d'emission (le radio qui confirme la page) n'est pas une
+    // transition et ne doit pas consumer le budget du journal. Trames relevees
+    // au banc : 0x40 [0x01, code] - code 1 = ACK, 7 = CHANNEL_CLOSED (deja
+    // traite par channelClosed). Tout ce qui n'est ni l'un ni l'autre est une
+    // surprise radio : c'est elle qu'on veut lire pendant la sortie.
+    Test.assertEqualMessage(true, $.AntSchedule.isTxAck(0x40, [0x01, 1, 0x46]), "sent, confirmed");
+    Test.assertEqualMessage(false, $.AntSchedule.isTxAck(0x40, [0x01, 7, 0x46]), "the closure is not an ack");
+    Test.assertEqualMessage(false, $.AntSchedule.isTxAck(0x40, [0x46, 1]), "no RF-event tag, not an ack");
+    Test.assertEqualMessage(false, $.AntSchedule.isTxAck(0x02, [0x01, 1]), "config grant, not a tx ack");
+    Test.assertEqualMessage(false, $.AntSchedule.isTxAck(null, [0x01, 1]), "no id, not an ack");
+    Test.assertEqualMessage(false, $.AntSchedule.isTxAck(0x40, []), "empty payload, not an ack");
     return true;
 }
 

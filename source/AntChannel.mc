@@ -193,13 +193,17 @@ class AntChannel {
     //! Ce que le radio répond sur ce canal.  Ce qui compte pour le pont est
     //! l'événement « canal fermé » : la pile radio sait fermer un canal sous
     //! nous, et sans cette lecture isOpen() resterait vrai — émission muette,
-    //! aucun réessai.  Les accus ne sont pas journalisés : ce ne sont pas des
-    //! transitions.
+    //! aucun réessai.  Les accus d'émission ne sont pas journalisés : ce ne
+    //! sont pas des transitions.  Tout le reste (instrumentation temporaire
+    //! de la sortie du 2026-11-27) est une surprise radio à lire, dans la
+    //! limite de budget de say().
     public function onMessage(message as Ant.Message) as Void {
         var mid = message.messageId;
         var payload = message.getPayload();
         if ($.AntSchedule.channelClosed(mid, payload)) {
             handleClosedEvent();
+        } else if (!$.AntSchedule.isTxAck(mid, payload)) {
+            say("EVT mid=" + mid + " " + _hex(payload));
         }
     }
 
@@ -220,6 +224,22 @@ class AntChannel {
         }
         _logged++;
         System.println(_name + " " + line);
+    }
+
+    //! Octets tels quels, en hexadécimal : la réponse réelle de la pile
+    //! radio, pas ce qu'on en projette. (instrumentation temporaire —
+    //! Number.toString ne prend pas de base en Monkey C, les chiffres sont
+    //! indexés à la main.)
+    private function _hex(p as Array<Number>) as String {
+        var digits = "0123456789abcdef";
+        var out = "";
+        for (var i = 0; i < p.size(); i++) {
+            var b = p[i] & 0xFF;
+            out += digits.substring(b >> 4, (b >> 4) + 1);
+            out += digits.substring(b & 0x0F, (b & 0x0F) + 1);
+            out += " ";
+        }
+        return out;
     }
 
     //! Le nom d'une exception, construit une fois : concaténer l'objet seul ne

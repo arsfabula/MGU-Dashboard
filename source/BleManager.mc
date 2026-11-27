@@ -259,8 +259,13 @@ class BleManager extends BluetoothLowEnergy.BleDelegate {
                     _enableFd6dNotifications(fd6d);
                 }
                 _model.connected = true;
+                //! Instrumentation temporaire (sortie du 2026-11-27 : le flux
+                //! s'est tari sans qu'aucune transition BLE ne soit journali-
+                //! sée — UP/DOWN répond "le lien était-il encore ouvert ?").
+                System.println("BLE UP");
             } else {
                 _model.connected = false;
+                System.println("BLE DOWN");
             }
             WatchUi.requestUpdate();
         } catch (ex) {
@@ -279,6 +284,7 @@ class BleManager extends BluetoothLowEnergy.BleDelegate {
             var uuid = characteristic.getUuid();
             if (uuid.equals(FD6D_NOTIFY_UUID) && value.size() == 10) {
                 _sigma.parseRide(value, _model);
+                _model.noteRx1();
                 _model.lastUpdate = t;
             } else if (uuid.equals(FD6D_MOTOR_UUID) && value.size() == 10) {
                 _sigma.parseMotor(value, _model);

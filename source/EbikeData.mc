@@ -39,6 +39,10 @@ class EbikeData {
     public var maxSpeedKmh as Float? = null;
     public var lastUpdate as Number = 0;
 
+    //! Instrumentation temporaire : notifications RX1 reçues depuis le début
+    //! (le débit réel du vélo, à comparer aux trames émises et au .FIT).
+    public var rx1Frames as Number = 0;
+
     //! Rider-power samples kept for the 3 s moving average drawn by the gauge.
     //! 32 slots cover the window up to ~10 samples/s (RX1 is faster than 1 Hz
     //! but well below that); entries older than the window are skipped.
@@ -94,6 +98,13 @@ class EbikeData {
             return;
         }
         powerW3s = (sum + n / 2) / n;
+    }
+
+    //! Une notification RX1 de plus (appelé par le BleManager, branche RX1
+    //! seulement — pas les pages batterie/assistance, qui ne portent ni
+    //! puissance ni cadence).
+    public function noteRx1() as Void {
+        rx1Frames++;
     }
 
     //! Millisecondes depuis la dernière trame utile, horloge fournie par
@@ -173,5 +184,21 @@ function dataAgeTest(logger as Test.Logger) as Boolean {
 
     // Le seuil unique du projet : 10 s, la valeur déjà utilisée par le pont.
     Test.assertEqualMessage(10000, $.STALE_MS, "single project-wide stale threshold");
+    return true;
+}
+
+(:test)
+function rx1CountedTest(logger as Test.Logger) as Boolean {
+    // Compteur du flux RX1 (l'instrumentation de la sortie) : il doit compter
+    // ce que le vélo annonce, pas ce que l'écran dessine. Le branchement
+    // (quelle notification incrémente) est de la responsabilité du BleManager
+    // — la sortie le jugera, la HB le révélera ; ce test verrouille le
+    // primitif : démarrer à zéro, avancer d'un, survivre au redémarrage.
+    var m = new EbikeData();
+    Test.assertEqualMessage(0, m.rx1Frames, "starts at zero");
+    m.noteRx1();
+    m.noteRx1();
+    m.noteRx1();
+    Test.assertEqualMessage(3, m.rx1Frames, "one per announced frame");
     return true;
 }

@@ -40,6 +40,8 @@ class AntBridge {
     private var _lev as AntChannel? = null;
     private var _frame = 0 as Number;
     private var _lastBeatMs = 0 as Number;
+    private var _startMs = 0 as Number;
+    private var _lastHbMs = 0 as Number;
     private var _lastBpTry = 0 as Number;
     private var _lastLevTry = 0 as Number;
     private var _bpRank = 0 as Number;
@@ -57,6 +59,7 @@ class AntBridge {
     //! (0x50, 0x51, puis la page principale avec des valeurs invalides) —
     //! émettre sans attendre la première donnée utile du vélo.
     public function start() as Void {
+        _startMs = System.getTimer();
         var bp = new AntChannel("ANT BP", $.TYPE_BP, $.NUMBER_BP, $.PERIOD_BP);
         _bp = bp;
         _lastBpTry = _frame;
@@ -126,6 +129,38 @@ class AntBridge {
                 startBurst(lev, false);
             }
         }
+        _heartbeat();
+    }
+
+    //! Ligne d'instrumentation temporaire (la question ouverte du facteur
+    //! ~10, docs/HANDOFF-ANT-BRIDGE.md §11) : ce que le modèle contient et ce
+    //! que le pont a émis, à 30 s près, en face du .FIT de l'epix. Elle
+    //! repartira quand la réponse sera dans le journal.
+    private function _heartbeat() as Void {
+        var now = System.getTimer();
+        if (!$.AntSchedule.hbDue(now, _lastHbMs)) {
+            return;
+        }
+        _lastHbMs = now;
+        var elapsed = now >= _startMs ? (now - _startMs) / 1000 : 0;
+        var bp = _bp;
+        var lev = _lev;
+        var sent = bp == null ? 0 : bp.sent();
+        if (lev != null) {
+            sent += lev.sent();
+        }
+        System.println(
+            $.AntBridge.hbLine(
+                elapsed,
+                _model.rx1Frames,
+                _model.ageMs(now),
+                _model.powerW,
+                _model.cadenceRpm,
+                _model.motorPowerW,
+                sent,
+                channelsOpen()
+            )
+        );
     }
 
     public function stop() as Void {
@@ -210,6 +245,27 @@ class AntBridge {
             return null;
         }
         return value;
+    }
+
+    //! Mise en forme de la ligne d'état (voir _heartbeat) — pure, parce que
+    //! c'est elle qui sera relue ligne à ligne contre le .FIT de la montre.
+    //! « - » est un jamais-reçu, distinct d'un 0 que le vélo a réellement dit.
+    public static function hbLine(elapsedS as Number, rx1 as Number, age as Number, watts as Number?, cadence as Number?, motorW as Number?, sent as Number, open as Number) as String {
+        return "HB t=" + elapsedS.toString()
+            + " rx1=" + rx1.toString()
+            + " age=" + age.toString()
+            + " w=" + _hbv(watts)
+            + " cad=" + _hbv(cadence)
+            + " mot=" + _hbv(motorW)
+            + " sent=" + sent.toString()
+            + " open=" + open.toString();
+    }
+
+    private static function _hbv(v as Number?) as String {
+        if (v == null) {
+            return "-";
+        }
+        return v.toString();
     }
 
     //! Le cumul d'énergie en joules, intégration de la puissance instantanée.
@@ -380,6 +436,25 @@ function statusCellAgeTest(logger as Test.Logger) as Boolean {
     Test.assertEqualMessage("1s", $.AntBridge.ageLabel(1500), "whole seconds, truncated");
     Test.assertEqualMessage("999s", $.AntBridge.ageLabel($.AGE_UNKNOWN), "never updated shows 999s");
     Test.assertEqualMessage("999s", $.AntBridge.ageLabel(0x7FFFFFFE), "absurd ages are capped, never a giant");
+    return true;
+}
+
+(:test)
+function hbLineCarriesEmittedValues(logger as Test.Logger) as Boolean {
+    // La question ouverte du facteur ~10 ne se fermera qu'en comparant la
+    // valeur EMISE (journal de l'Edge) a ce que l'epix a enregistre (.FIT).
+    // La ligne porte donc exactement ce que le modèle contient à cet instant.
+    var line = $.AntBridge.hbLine(610, 3512, 120, 137, 84, 262, 2740, 2);
+    Test.assertEqualMessage(true, line.find("HB t=610") >= 0, "elapsed seconds anchor the line in the ride");
+    Test.assertEqualMessage(true, line.find("rx1=3512") >= 0, "BLE frames received since start");
+    Test.assertEqualMessage(true, line.find("age=120") >= 0, "data age in ms");
+    Test.assertEqualMessage(true, line.find("w=137") >= 0, "the watts the bridge transmits right now");
+    Test.assertEqualMessage(true, line.find("cad=84") >= 0, "the rpm the bridge transmits right now");
+    Test.assertEqualMessage(true, line.find("mot=262") >= 0, "motor power, to tell Power from Motor on the two screens");
+    Test.assertEqualMessage(true, line.find("sent=2740") >= 0, "successful sends, the counter of the .FIT arithmetic");
+    Test.assertEqualMessage(true, line.find("open=2") >= 0, "channels held");
+    var blank = $.AntBridge.hbLine(30, 0, 2147483647, null, null, null, 0, 0);
+    Test.assertEqualMessage(true, blank.find("w=-") >= 0, "a never-received value prints dash, never a fake 0");
     return true;
 }
 
