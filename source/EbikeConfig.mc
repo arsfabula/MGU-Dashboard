@@ -20,10 +20,14 @@ class EbikeConfig {
         return _getBool($.CFG_KEY_DEMO, false);
     }
 
-    //! The ANT+ re-emission bridge, off by default (decision D5): it costs
-    //! two of the device's ANT channels, so it is never on unasked.
+    //! The ANT+ re-emission bridge. Default ON for now (measured 2026-11-27:
+    //! the Edge Explore never shows a data field's options menu - neither on
+    //! the device nor in the simulator - so an off-by-default toggle would be
+    //! unreachable on the very device the bridge targets). Decision D5 said
+    //! off; it is on until a way to reach settings is found. The user can
+    //! still flip it off once that path exists - the key and the toggle stay.
     public static function isBridgeEnabled() as Boolean {
-        return _getBool($.CFG_KEY_BRIDGE, false);
+        return _getBool($.CFG_KEY_BRIDGE, true);
     }
 
     public static function showLabels() as Boolean {

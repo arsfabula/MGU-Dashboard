@@ -577,6 +577,17 @@ voir piège #18.
     (comme `ST_*` dans la sonde de banc), `.equals()` seulement quand un cas
     l'exige, jamais `==` sur des `String`. Les sources d'`ebike-df` ont été
     auditées ce même jour : aucune de ces utilisations n'y existe.
+25. **Le menu d'options d'un *data field* ne s'ouvre pas sur Edge Explore
+     (mesure 2026-11-27, appareil ET simulateur)** : `getSettingsView()` n'est
+     jamais atteint — l'appareil ne propose pas de « Réglages ▸ Champs Connect
+     IQ » pour le champ, et le simulateur non plus. Conséquence directe pour le
+     pont ANT+ : un réglage **désactivé par défaut est inatteignable** sur
+     l'appareil même que le pont cible — la décision D5 (défaut OFF) est donc
+     **suspendue**, `cfg.antbridge` est passé à défaut ON (2026-11-27) le temps
+     du test. Le toggle et la clé restent en place pour le jour où un chemin
+     vers les réglages est trouvé (à chercher : cycle de vie de l'app sur Edge,
+     ou variante d'entrée de réglages). Ne pas « corriger » le défaut sans
+     avoir résolu ce point.
 
 ---
 
