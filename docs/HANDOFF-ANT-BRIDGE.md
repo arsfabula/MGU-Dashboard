@@ -1168,3 +1168,46 @@ Monte H3 : `-d edgeexplore` 167 276 octets, md5 `4286C4A12D45FA8DAE22B60455AF41B
 tronqué (fichier conservé). Enduro hors tests 36 325 (budget de dépouillement 3 557).
 Compil `-t -l 2` propres sur les quatre appareils. Le protocole du banc ne change pas — mais
 le premier témoin attendu au prochain essai est la ligne `APP h3 demo=true`.
+
+## 20. Banc H3, verdict : la montre consomme nos pages watt pour watt (2026-11-28, 19:59-20:04)
+
+Sortie de 126 points en mode démo, vélo hors tension. Journal sauvé
+`v0.benchH3-MGUDASH.TXT` (avec la marque `APP h3 demo=true bridge=true`), `.FIT`
+`25229025484` (l'activité epix) ; `25229026466` est l'activité hôte de l'edge, sans capteur.
+
+Cales d'horloge par la cadence (décalage −150 s, comme d'habitude l'horloge du `.FIT` en
+retrait), puis comparaison point à point (`hbvsfit.py`) :
+
+| grandeur | journal (antenne) | `.FIT` (montre) | rapport médian |
+|---|---|---|---|
+| cadence | moy 80,8 | moy 81,4 | **1,01** (0,94-1,05, n=13, corr 0,91) |
+| puissance | moy 175,0 W | moy **172,5 W** | **1,03** (0,77-1,24, corr 0,82) |
+| puissance prévue `w × (1 − A/100)` | ~7 W (A≈100) | 172,5 W | 22,7, corr 0,13 — **hypothèse G morte** |
+
+Les écarts point à point (0,77-1,24) s'expliquent par l'échantillonnage : le démo régénère son
+bruit ±25 W à chaque tick, le journal échantillonne à 10 s, le `.FIT` à 1 s — la médiane à
+1,03 sur la moyenne 175 W est le signal. Preuves de concurrence : `ebike_battery_level=84` et
+`ebike_travel_range=77` dans les records (le SOC du démo ≈ 85), 5 `device_info` de notre pont
+(4661/21553) sur les deux types.
+
+### Ce que ce banc ferme
+
+1. **Nos pages sont consommables et fidèles** : quand nous sommes le seul émetteur, la montre
+   enregistre notre champ puissance **tel quel**, watt pour watt, et notre cadence telle quelle.
+   codage, transport, appairage : rien à reprendre.
+2. **L'hypothèse G (la montre retranche l'assistance) est morte** : avec A≈100 % émis, la
+   prédiction `w × (1 − A)` valait ~7 W et la montre a enregistré 172 W.
+3. La panne H2 (démo non activé par les défauts) est fermée opérationnellement par
+   `FORCE_DEMO` ; le mécanisme magasin-de-propriétés reste une hypothèse non lisible directement.
+
+### Ce que ça ouvre : le mystère réel est resserré, pas résolu
+
+Sur les sorties vélo réel, la puissance enregistrée restait 0,16-0,32× notre champ — et le
+re-examen des trois `.FIT` (real rides + banc) au `fitdevs.py` complet ne trouve **aucun autre
+émetteur à distance appairé** : pas de FD6D ANT+ caché. La différence entre banc réussi et
+sortie réelle n'est donc ni le transport ni un appareil concurrent appairé, mais ce qui change
+dans nos pages quand le vélo parle : **l'assistance émise (70-90 au lieu de ~100)**, la vitesse
+réelle, les valeurs moteur. Observation qui colle : le facteur observé en vélo réel (0,16-0,32)
+est proche de `1 − A/100` avec le A réel — mais le banc A≈100 a donné rapport 1,03, pas 0.
+Reste à cartographier la fonction de transfert de la montre : un banc démo faisant **balayer
+l'assistance de 20 à 100 %** (banc H4) la mesurerait directement, point par point.
