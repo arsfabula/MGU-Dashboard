@@ -1036,9 +1036,13 @@ Trois choses sont fermées par ces nombres :
    expliquer nos 0,24-0,32.
 
 Le test prévu `fitpower = w × (1 − A/100)` n'a pas pu être jugé : `E:` n'était plus monté à
-l'analyse — et surtout (correction du 2026-11-28, §19.2) le fichier de journal avait été
-**supprimé** à la monte de 10:20 alors qu'il n'est jamais recréé automatiquement : ces deux
-journaux n'ont donc jamais été écrits, et la question de la rotation ne se pose même pas pour G.
+l'analyse — et surtout (correction du 2026-11-28, §19.2) le fichier de journal n'est jamais
+recréé automatiquement : soit le « journal zéro » de la monte de 10:20 l'a **supprimé** et rien
+n'a jamais été écrit, soit les journaux G ont survécu jusqu'à la monte H du soir, dont le
+`Remove-Item` les a détruits (la commande exacte de 10:20 n'a pas été consignée — le doute
+reste, la perte est la même). Le test `w × (1 − A)` est donc perdu à la source ; le banc H le
+remplace avec une discriminante bien plus forte (le démo émet A ≈ 100 %, la prédiction
+`w × (1 − A)` y vaut ~0 W contre un sinus 100-260 W attendu sinon).
 
 ### 19.1 Banc H : le mode démo avec le pont, un seul émetteur à l'antenne
 
@@ -1099,8 +1103,15 @@ l'utilisateur demandait de relire (« Testing and Debugging » : « These log fi
 automatically created, so they must be manually created on the device and named to match the
 name of the app's corresponding PRG file ») : il faut le créer **vide** après chaque monte, du
 même nom que le `.PRG`, sinon tout le flux `System.println` est perdu sans bruit. Zéro de
-journal = tronquer (`Clear-Content`), jamais supprimer. C'est ce qui a supprimé les journaux
-des deux tests G (supprimés à la monte de 10:20, jamais recréés). Monte H avec réglages : 167 132 octets,
+journal = tronquer (`Clear-Content`), jamais supprimer. Et ce n'est pas un défaut du runtime :
+c'est le mécanisme voulu — sans fichier, aucune sortie `System.println` n'est écrite, donc une
+installation de production ne laisse aucun fichier de log qui traîne (remarque de l'utilisateur,
+à garder pour le commit de dépouillement : ne rien prévoir côté app). Pour les deux tests G,
+impossible de trancher entre « jamais écrit » (si le « journal zéro » de la monte de 10:20 avait
+supprimé le fichier — commande non consignée) et « détruit par ma monte H du soir en
+`Remove-Item` » ; dans les deux cas le `.TXT` recherché n'existera plus et le test
+`w × (1 − A)` est perdu à la source. Les journaux F, eux, existaient parce que la monte F
+avait **vidé à 0 octet**, pas supprimé. Monte H avec réglages : 167 132 octets,
 md5 `E9FBCF0878F516D9617069F435A822F4` (build SDK 9.3.0 explicitement — les montes du matin
 étaient parties sur le SDK 9.1.0 par un `-First 1` du script, sans effet visible à l'appareil).
 Taille enduro hors tests 36 223 octets ; budget de dépouillement 3 455.

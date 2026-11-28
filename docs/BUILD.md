@@ -62,7 +62,11 @@ SDK's Testing-and-Debugging page is explicit - "These log files are not automati
 so they must be manually created on the device and named to match the name of the app's
 corresponding PRG file." After every sideload create it empty
 (`New-Item -ItemType File E:\GARMIN\Apps\LOGS\MGUDASH.TXT`); to zero it, truncate
-(`Clear-Content`), never delete - deleting silently loses the whole ride's journal (measured:
-both bench-G rides of 2026-11-28 logged nothing). It rotates at ~5 kB, roughly **6 minutes** of
+(`Clear-Content`), never delete - deleting silently loses the whole ride's journal (the two
+bench-G rides of 2026-11-28 have no journal left: never written, or destroyed by a later
+sideload's `Remove-Item` - the zero command was not logged either time). Absence of the file
+is also the intended production state: without it `System.println` writes nothing, so a
+released install leaves no stray log file behind - do not add file creation to the app itself.
+It rotates at ~5 kB, roughly **6 minutes** of
 HB lines: mount the Edge (`E:`) immediately after the test, before anything else writes to the
 journal.
