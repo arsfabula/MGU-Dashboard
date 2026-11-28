@@ -57,7 +57,12 @@ the toggles are set from **Garmin Connect Mobile**: device settings -> app setti
 declared in `resources/settings.xml` and read by `EbikeConfig` after the local-storage path -
 see section 19.2. Then ride ~3 min with the bike unpowered - demo feeds the model, the draw
 pump (`onIdleBeat`) feeds the bridge, no BLE is involved.
-The device journal (`E:\GARMIN\Apps\LOGS\MGUDASH.TXT`) does not exist until the app writes its
-first log line: the file is created by the runtime from `System.println` output, roughly 10 s
-after the hosting activity starts. It rotates at ~5 kB, roughly **6 minutes** of HB lines:
-mount the Edge (`E:`) immediately after the test, before anything else writes to the journal.
+The device journal (`E:\GARMIN\Apps\LOGS\MGUDASH.TXT`) is never created by the runtime: the
+SDK's Testing-and-Debugging page is explicit - "These log files are not automatically created,
+so they must be manually created on the device and named to match the name of the app's
+corresponding PRG file." After every sideload create it empty
+(`New-Item -ItemType File E:\GARMIN\Apps\LOGS\MGUDASH.TXT`); to zero it, truncate
+(`Clear-Content`), never delete - deleting silently loses the whole ride's journal (measured:
+both bench-G rides of 2026-11-28 logged nothing). It rotates at ~5 kB, roughly **6 minutes** of
+HB lines: mount the Edge (`E:`) immediately after the test, before anything else writes to the
+journal.

@@ -1035,10 +1035,10 @@ Trois choses sont fermées par ces nombres :
    de référence le remplit (7, 4). La version « % » de l'hypothèse G ne peut donc pas non plus
    expliquer nos 0,24-0,32.
 
-Le test prévu `fitpower = w × (1 − A/100)` n'a pas pu être jugé : le journal de l'edge porte
-bien la colonne `A=` (build md5 `AB02FBC9…` monté à 10:20) mais `E:` n'était plus monté à
-l'analyse et le journal de l'appareil **tourne en ~6 minutes** (5 ko, 35 lignes). Règle pour
-la suite : brancher l'edge immédiatement après le test, pas en fin de journée.
+Le test prévu `fitpower = w × (1 − A/100)` n'a pas pu être jugé : `E:` n'était plus monté à
+l'analyse — et surtout (correction du 2026-11-28, §19.2) le fichier de journal avait été
+**supprimé** à la monte de 10:20 alors qu'il n'est jamais recréé automatiquement : ces deux
+journaux n'ont donc jamais été écrits, et la question de la rotation ne se pose même pas pour G.
 
 ### 19.1 Banc H : le mode démo avec le pont, un seul émetteur à l'antenne
 
@@ -1094,9 +1094,13 @@ sont abandonnées : rien n'avait jamais été stocké sous ces clés sur l'edge.
 
 Conséquence pour le banc H : « Mode démo » s'active depuis les réglages de l'application dans
 Garmin Connect Mobile, pas sur l'edge. Le fichier `E:\GARMIN\Apps\LOGS\MGUDASH.TXT` absent à la
-monte est normal : il est créé par la première ligne de journal (l'écriture est le flux
-`System.println` du programme, pas un `File.` de notre code), donc ~10 s après le démarrage de
-l'activité qui héberge le champ. Monte H avec réglages : 167 132 octets,
+monte n'était **pas** normal — correction du 2026-11-28, à la lecture de la doc SDK que
+l'utilisateur demandait de relire (« Testing and Debugging » : « These log files are not
+automatically created, so they must be manually created on the device and named to match the
+name of the app's corresponding PRG file ») : il faut le créer **vide** après chaque monte, du
+même nom que le `.PRG`, sinon tout le flux `System.println` est perdu sans bruit. Zéro de
+journal = tronquer (`Clear-Content`), jamais supprimer. C'est ce qui a supprimé les journaux
+des deux tests G (supprimés à la monte de 10:20, jamais recréés). Monte H avec réglages : 167 132 octets,
 md5 `E9FBCF0878F516D9617069F435A822F4` (build SDK 9.3.0 explicitement — les montes du matin
 étaient parties sur le SDK 9.1.0 par un `-First 1` du script, sans effet visible à l'appareil).
 Taille enduro hors tests 36 223 octets ; budget de dépouillement 3 455.
