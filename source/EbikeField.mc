@@ -109,17 +109,20 @@ class EbikeDataField extends WatchUi.DataField {
             if (ble != null && ble.isActive()) {
                 ble.stop();
             }
-            //! Demo et pont exclus, même règle que getInitialView : le démo
-            //! pose lastUpdate à chaque tick, donc un pont laissé vivant
-            //! rediffuserait à l'antenne des valeurs fabriquées comme si
-            //! c'étaient celles du vélo.
+            //! Le pont survit au démo depuis la campagne ant-reception : le
+            //! banc H (docs/HANDOFF-ANT-BRIDGE.md §19) a besoin d'un émetteur
+            //! unique à l'antenne, et le démo est ce qui reste quand le vélo
+            //! est hors tension. La fraîcheur suit : DemoManager pose
+            //! connected et lastUpdate à chaque tick, donc AntBridge.isFresh
+            //! est vrai sans entorse. Le réglage « pont » reste maître.
             var dbridge = _bridge;
-            if (dbridge != null) {
-                dbridge.stop();
-                _bridge = null;
+            if (dbridge == null && EbikeConfig.isBridgeEnabled()) {
+                var mb = new AntBridge(_model);
+                _bridge = mb;
                 if (ble != null) {
-                    ble.setBridge(null);
+                    ble.setBridge(mb);
                 }
+                mb.start();
             }
         } else {
             _demo = null;
@@ -752,8 +755,9 @@ class EbikeField extends Application.AppBase {
 
     //! The bridge starts with the app, before any receiver activity: a
     //! receiver fixes at activity start what it records, so the identity
-    //! pages must be airborne first (bench ride 2). Real stream only - demo
-    //! mode has no BLE frames to pump it and no real data to re-emit.
+    //! pages must be airborne first (bench ride 2). Since bench H it is
+    //! started in demo mode too (see getInitialView / _ensureMode): the
+    //! draw pump (onIdleBeat) feeds it even with no BLE frames.
     private function startBridge(model as EbikeData, ble as BleManager) as Void {
         if (!EbikeConfig.isBridgeEnabled()) {
             return;
@@ -783,15 +787,16 @@ class EbikeField extends Application.AppBase {
             if (ble != null && ble.isActive()) {
                 ble.stop();
             }
-            //! Demo and bridge are exclusive: demo feeds the model, not the
-            //! bike, and the bridge would re-emit demo values as if real.
+            //! Le pont suit le même rule que _ensureMode : le banc H le veut
+            //! vivant en démo (un seul émetteur à l'antenne, §19 du dossier).
             var dbridge = _bridge;
-            if (dbridge != null) {
-                dbridge.stop();
-                _bridge = null;
+            if (dbridge == null && EbikeConfig.isBridgeEnabled()) {
+                var mb = new AntBridge(model);
+                _bridge = mb;
                 if (ble != null) {
-                    ble.setBridge(null);
+                    ble.setBridge(mb);
                 }
+                mb.start();
             }
         } else {
             var ble = _ble;

@@ -1009,3 +1009,65 @@ Monte du banc G : `-d edgeexplore` 162 972 octets, md5 `AB02FBC95E4A7C79CCB7A45D
 journal zéro à la monte. Le build de banc est instrumenté et dépasse le plafond `enduro`
 (35 978 octets) ; la porte de sortie reste le commit qui retire l'instrumentation.
 
+
+## 19. Phase G mesurée (10:43 et 10:44, deux sorties) : couper le LEV ne change rien ; le banc H est en place
+
+Deux sorties de 53 et 42 points avec le banc F (100 W constants), plus un réglage neuf côté
+montre : à la seconde sortie, l'utilisateur a **désactivé le capteur LEV sur l'epix**.
+
+| | test 1, LEV actif (09:43:05) | test 2, LEV coupé (09:44:35) |
+|---|---|---|
+| `device_info` de notre pont | 5 entrées : type 11 **et** type 20, `serial_number=4661`, `product=21553` | 2 entrées : type 11 seulement |
+| `power` | min 1, médiane 29, max **122** — 0 point sur 53 à ±2 W des 100 W | min 10, médiane 24, max **108** — 3 points sur 42 à ±2 W |
+| `cadence` | médiane 64, max 99 | médiane 79, max 95 |
+| `ebike_battery_level` / `ebike_travel_range` | présents (notre canal LEV, conclusion §16 confirmée) | **absents** — donc ces champs venaient bien de notre LEV |
+| `ebike_assist_mode` | **jamais** (la référence §16 le met à chaque point) | jamais (pas de LEV) |
+
+Trois choses sont fermées par ces nombres :
+
+1. **Un `power` max de 122 et 108 avec 100 W posés** : la puissance enregistrée ne peut pas
+   sortir de notre champ puissance, même déformé. Les 3 points à 100 ±2 du test 2, isolés dans
+   une distribution qui dépasse 100, ne sont pas un signal.
+2. **Le canal LEV est consommé (les champs e-bike du record viennent de nous) mais n'est pas
+   la porte de la puissance** : le couper ne déplace pas `power` d'un point.
+3. **Nos pages ne produisent pas `ebike_assist_mode`** : le `travelMode` (bits 5-3 de la page 1)
+   et le % d'assistance (page 3) que nous émettons ne remplissent pas ce champ, là où le vélo
+   de référence le remplit (7, 4). La version « % » de l'hypothèse G ne peut donc pas non plus
+   expliquer nos 0,24-0,32.
+
+Le test prévu `fitpower = w × (1 − A/100)` n'a pas pu être jugé : le journal de l'edge porte
+bien la colonne `A=` (build md5 `AB02FBC9…` monté à 10:20) mais `E:` n'était plus monté à
+l'analyse et le journal de l'appareil **tourne en ~6 minutes** (5 ko, 35 lignes). Règle pour
+la suite : brancher l'edge immédiatement après le test, pas en fin de journée.
+
+### 19.1 Banc H : le mode démo avec le pont, un seul émetteur à l'antenne
+
+Changements de code (ceux annoncés au plan révisé de §16) :
+
+- `EbikeField` : le démo ne stoppe plus le pont ; si le réglage « pont » est actif, le pont
+  démarre même en démo (`_ensureMode` et `getInitialView` à l'identique). Le pompage vient du
+  cycle de dessin (`onIdleBeat`), qui fonctionne sans BLE.
+- La fraîcheur n'a rien demandé : `DemoManager.onTick` pose `connected=true` et `lastUpdate` à
+  chaque tick, donc `AntBridge.isFresh()` est vrai tel quel — vérifié en lisant le code, à
+  confirmer par le journal du banc.
+- `TEST_WATTS = -1` : le banc H n'a plus besoin de constante, le démo émet une série connue
+  **et variant** — bien meilleure signature.
+
+Séries du démo (`DemoManager`, par tick de 1 s, bruit ±bornes) : vitesse 16 + 6·sin(t/7) ;
+**puissance 80 + 6,5·vitesse (±25)** ≈ 100-260 W, période ≈ 44 s ; cadence 82 ± 5 (période
+~28 s) ; **assistance ≈ 94-100 %** ; mode d'assistance 1..4 cyclique (jamais émis par nos pages).
+
+Le banc se jugera sans ambiguïté, la cadence du démo (bande 77-87, aucune autre source sur la
+montre) calant les horloges :
+
+| ce que le `.FIT` de l'epix enregistre | conclusion |
+|---|---|
+| le sinus 100-260 W (corr élevée avec la courbe du démo) | la montre sait consommer notre champ puissance quand rien d'autre ne parle : tout ce qui a été mesuré en vélo réel est une **concurrence de sources** côté montre, pas un défaut de nos pages |
+| ≈ 0 W (la montre calcule `w × (1 − A)` et le démo dit A ≈ 100 %) | l'atténuation vient bien d'une conversion par l'assistance ; la valeur à poser sur nos pages est la puissance **résiduelle**, ou il faut rendre A inoffensif |
+| ni l'un ni l'autre (corr ≈ 0) | la montre ne consomme le champ puissance d'aucun appareil BicyclePower dans cette activité — le port du pont vers la valeur utile passe alors par l'app |
+
+Monte du banc H : `-d edgeexplore` 163 100 octets, md5 `8598A053D8992B44FE227114CFD4E523`,
+journal zéro à la monte. Taille enduro hors tests **36 078 octets** (instrumentée, acceptée ;
+le budget du commit de dépouillement monte à 3 310). Le protocole de mesure est dans
+`docs/BUILD.md` côté réglages : activer « Mode démo » dans les réglages du champ de données,
+garder le pont activé, sortir ~3 min edge+montre vélo hors tension, **rebrancher l'edge aussitôt**.

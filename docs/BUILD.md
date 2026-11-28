@@ -49,3 +49,8 @@ the page builders, so `TRY`/`OPEN` lines, page bytes and the emitted values are
 real; it never reports a transmission confirmation or a receive event
 (`ack=0 rf=0 rd=0` on every line), so it says nothing about what a receiver
 hears.
+Bench H (docs/HANDOFF-ANT-BRIDGE.md section 19) runs the field in demo mode with the bridge
+alive: field settings, enable `Demo mode`, keep the bridge enabled, then ride ~3 min with the
+bike unpowered - demo feeds the model, the draw pump (`onIdleBeat`) feeds the bridge, no BLE
+is involved. The device journal rotates at ~5 kB, roughly **6 minutes** of HB lines: mount the
+Edge (`E:`) immediately after the test, before anything else writes to the journal.
