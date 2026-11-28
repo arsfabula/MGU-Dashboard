@@ -1140,3 +1140,31 @@ Monte H2 (démo par défaut) : `-d edgeexplore` 167 132 octets, md5
 Compil `-t -l 2` propres sur les quatre appareils. Protocole du banc simplifié : plus aucun
 réglage à toucher — activité sur l'edge + activité VTT électrique sur l'epix, vélo hors
 tension, ~3 min, rebrancher l'edge sur `E:` aussitôt.
+
+### 19.4 Banc H2 jugé négatif : le mode démo ne s'active pas par défaut en sideload (2026-11-28, soir)
+
+Sortie au bord de la route avec la monte H2 (démo « par défaut » code+XML) : l'écran reste à
+« recherche… ». Le journal (sauvé `v0.benchH2-sansDemo-MGUDASH.TXT`) dit la même chose en
+mieux : deux sessions, `ANT BP TRY→OPEN` et `ANT LEV TRY→OPEN`, puis **toutes les lignes HB
+`age=2147483647 w=- cad=- mot=- A=-`** avec les pages à marqueurs invalides — le pont tourne,
+le pompage aussi, mais le modèle n'a jamais été alimenté : `isDemo()` valait faux sur l'appareil
+malgré le défaut `true` du code et de `settings.xml`.
+
+Mécanisme plausible, le seul qui colle à l'observation : le magasin de propriétés de l'appareil
+matérialise les défauts **au premier install** qui déclare les propriétés (la monte E9FBCF08,
+`cfgDemo=false`) et une mise à jour `.PRG` ne réinitialise pas cette valeur ; la lecture
+`Application.Properties` renvoie donc un `false` booléen, non null, qui masque le défaut du
+code. Non prouvé directement (on ne peut pas lire le magasin de l'edge), mais la parade ne
+dépend pas de la preuve.
+
+Correctif de banc, façon `TEST_WATTS` : **`const FORCE_DEMO = true`** dans `EbikeConfig`,
+utilisé avant toute lecture de réglage dans `isDemo()`. À passer à `false` (ou supprimer) au
+commit de dépouillement. Ajout d'une **marque de construction dans le journal** : la ligne
+`APP h3 demo=… bridge=…` imprimée à l'initialisation du champ — témoin à la fois de
+l'identité du build (règle §17) et de la config réellement résolue sur l'appareil, ce qui a
+justement manqué ce soir.
+
+Monte H3 : `-d edgeexplore` 167 276 octets, md5 `4286C4A12D45FA8DAE22B60455AF41B7`, journal
+tronqué (fichier conservé). Enduro hors tests 36 325 (budget de dépouillement 3 557).
+Compil `-t -l 2` propres sur les quatre appareils. Le protocole du banc ne change pas — mais
+le premier témoin attendu au prochain essai est la ligne `APP h3 demo=true`.

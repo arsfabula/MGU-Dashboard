@@ -21,6 +21,10 @@ const CFG_KEY_METRIC_RANGE = "cfgMetricRange";
 const CFG_KEY_FTP = "cfgFtp";
 const CFG_KEY_BRIDGE = "cfgBridge";
 
+//! Bench H3 knob: forces demo mode at compile time, immune to both settings
+//! paths (see EbikeConfig.isDemo).  Set false - or remove - at the strip commit.
+const FORCE_DEMO = true;
+
 //! Settings access, two write paths one read path:
 //! 1. on-device settings menu (works on watches, never on an Edge Explore) ->
 //!    Application.Storage;
@@ -31,12 +35,19 @@ const CFG_KEY_BRIDGE = "cfgBridge";
 //! in settings.xml match the code defaults below, so an untouched install reads
 //! the same on both paths.
 class EbikeConfig {
-    //! Demo mode. Default ON for bench H (measured 2026-11-28: the app-settings
-    //! editor does not appear in Garmin Connect Mobile for a sideloaded app, so
-    //! with no on-device menu either - D5 - the toggle was unreachable on the
-    //! Edge, demo or not). The settings.xml default matches; the strip commit
-    //! restores false here and there.
+    //! Demo mode. Bench H3 (docs/HANDOFF-ANT-BRIDGE.md §19.4): the compile-time
+    //! $.FORCE_DEMO answers first, independently of both settings paths — with
+    //! the code default AND the settings.xml default both true the device still
+    //! ran demo off (journal 2026-11-28: every HB line age=INT32_MAX).  The
+    //! only mechanism that fits: the property store keeps the value
+    //! materialized at FIRST install (cfgDemo=false of the first settings.xml
+    //! build) and a .PRG update does not reset it.  Unreachable-toggle history
+    //! kept for the strip commit: no on-device menu on an Edge (D5), and GCM's
+    //! app-settings editor does not list a sideloaded app (measured 2026-11-28).
     public static function isDemo() as Boolean {
+        if ($.FORCE_DEMO) {
+            return true;
+        }
         return _getBool($.CFG_KEY_DEMO, true);
     }
 

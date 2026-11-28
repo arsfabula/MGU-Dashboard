@@ -18,6 +18,12 @@ class EbikeDataField extends WatchUi.DataField {
 
     public function initialize(model as EbikeData, ble as BleManager?, demo as DemoManager?, bridge as AntBridge?) {
         DataField.initialize();
+        //! Marque de construction du banc (§17 : un build ne doit jamais être
+        //! cité sans une marque que lui seul imprime) et diagnostic direct :
+        //! H2 a montré que la config résolue sur l'appareil peut différer du
+        //! build (le magasin de propriétés garde la valeur matérialisée au
+        //! premier install). Cette ligne est le témoin du contraire.
+        System.println("APP h3 demo=" + EbikeConfig.isDemo() + " bridge=" + EbikeConfig.isBridgeEnabled());
         _model = model;
         _ble = ble;
         _demo = demo;
