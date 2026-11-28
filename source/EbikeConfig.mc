@@ -31,8 +31,13 @@ const CFG_KEY_BRIDGE = "cfgBridge";
 //! in settings.xml match the code defaults below, so an untouched install reads
 //! the same on both paths.
 class EbikeConfig {
+    //! Demo mode. Default ON for bench H (measured 2026-11-28: the app-settings
+    //! editor does not appear in Garmin Connect Mobile for a sideloaded app, so
+    //! with no on-device menu either - D5 - the toggle was unreachable on the
+    //! Edge, demo or not). The settings.xml default matches; the strip commit
+    //! restores false here and there.
     public static function isDemo() as Boolean {
-        return _getBool($.CFG_KEY_DEMO, false);
+        return _getBool($.CFG_KEY_DEMO, true);
     }
 
     //! The ANT+ re-emission bridge. Default ON for now (measured 2026-11-27:
@@ -139,7 +144,7 @@ function configPropertyNamesResolve(logger as Test.Logger) as Boolean {
     // detector: getValue() throws when settings.xml does not declare the key.
     // Reading through EbikeConfig also pins the defaults: an untouched install
     // must read the same on both paths.
-    Test.assertEqualMessage(false, $.EbikeConfig.isDemo(), "demo off by default");
+    Test.assertEqualMessage(true, $.EbikeConfig.isDemo(), "demo on by default for bench H (no reachable toggle on an Edge: sideload hides the app settings, D5 hides the field menu); strip commit restores false");
     Test.assertEqualMessage(true, $.EbikeConfig.isBridgeEnabled(), "bridge on by default (D5: the phone path is the only reachable one on an Edge)");
     Test.assertEqualMessage(true, $.EbikeConfig.showLabels(), "labels on by default");
     Test.assertEqualMessage(true, $.EbikeConfig.isMetricEnabled($.CFG_KEY_METRIC_ASSIST), "metrics on by default");

@@ -1115,3 +1115,28 @@ avait **vidé à 0 octet**, pas supprimé. Monte H avec réglages : 167 132 octe
 md5 `E9FBCF0878F516D9617069F435A822F4` (build SDK 9.3.0 explicitement — les montes du matin
 étaient parties sur le SDK 9.1.0 par un `-First 1` du script, sans effet visible à l'appareil).
 Taille enduro hors tests 36 223 octets ; budget de dépouillement 3 455.
+
+### 19.3 Mode démo par défaut : l'éditeur de réglages n'apparaît pas en sideload (2026-11-28)
+
+Mesure de l'utilisateur après la monte avec réglages : les app settings « MGU Dashboard »
+n'apparaissent **pas** dans Garmin Connect Mobile pour une application chargée par sideload —
+l'édition des réglages accompagne une installation depuis le store. Avec le menu du champ
+absent de l'edge (D5), aucun chemin ne permettait d'activer le mode démo. Le banc H est donc
+monté avec **démo par défaut** : défaut `isDemo()` à `true` et défaut `cfgDemo` de
+`settings.xml` à `true` (les deux passes restent cohérentes), test `configPropertyNamesResolve`
+mis à jour avec la mention du retour à `false` au commit de dépouillement. C'est le même
+statut que `TEST_WATTS` et `HB_MS` : instrumentation de banc, à défaire avant publication.
+
+Vérification du journal pré-écrit, avant la monte démo (la preuve attendait depuis §19.2) :
+le `MGUDASH.TXT` créé vide à 20:37 a bien reçu 5 lignes du montage précédent — `ANT BP TRY →
+OPEN` et `ANT LEV TRY → OPEN` (`dn=4661`), puis la première ligne HB `age=2147483647 w=-
+cad=- mot=- A=-` avec la page `10.01.ff.ff.00.00.00.00` : portes fermées rendues par les
+marqueurs invalides du profil, jamais par une fermeture de canal — exactement le comportement
+attendu d'un démarrage sans vélo. Sauvé dans le sandbox (`v0.benchH-precheck-MGUDASH.TXT`) puis
+journal tronqué à 0 (jamais supprimé, règle §19.2).
+
+Monte H2 (démo par défaut) : `-d edgeexplore` 167 132 octets, md5
+`074FD107F9CA40CC8C3DC39F145164BF` ; taille enduro hors tests inchangée, 36 223.
+Compil `-t -l 2` propres sur les quatre appareils. Protocole du banc simplifié : plus aucun
+réglage à toucher — activité sur l'edge + activité VTT électrique sur l'epix, vélo hors
+tension, ~3 min, rebrancher l'edge sur `E:` aussitôt.

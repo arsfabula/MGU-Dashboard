@@ -51,12 +51,12 @@ real; it never reports a transmission confirmation or a receive event
 hears.
 
 Bench H (docs/HANDOFF-ANT-BRIDGE.md section 19) runs the field in demo mode with the bridge
-alive. On an Edge Explore a data field's options menu never opens (re-measured 2026-11-28), so
-the toggles are set from **Garmin Connect Mobile**: device settings -> app settings for
-`MGU Dashboard` -> enable `Demo mode`, keep the ANT+ bridge enabled. Those app settings are
-declared in `resources/settings.xml` and read by `EbikeConfig` after the local-storage path -
-see section 19.2. Then ride ~3 min with the bike unpowered - demo feeds the model, the draw
-pump (`onIdleBeat`) feeds the bridge, no BLE is involved.
+alive. On an Edge Explore a data field's options menu never opens (re-measured 2026-11-28) and
+the Garmin Connect Mobile app-settings editor does not list a sideloaded app (measured
+2026-11-28), so bench builds ship **demo mode as the default** (`cfgDemo` default true, to be
+restored to false at the strip commit - section 19.3). No toggle needs touching: ride ~3 min
+with the bike unpowered - demo feeds the model, the draw pump (`onIdleBeat`) feeds the bridge,
+no BLE is involved.
 The device journal (`E:\GARMIN\Apps\LOGS\MGUDASH.TXT`) is never created by the runtime: the
 SDK's Testing-and-Debugging page is explicit - "These log files are not automatically created,
 so they must be manually created on the device and named to match the name of the app's
