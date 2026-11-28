@@ -165,6 +165,7 @@ class AntBridge {
                 _model.powerW,
                 _model.cadenceRpm,
                 _model.motorPowerW,
+                _model.assistPercent,
                 sent,
                 channelsOpen()
             ) + $.AntBridge.radioSuffix(bp, lev)
@@ -247,13 +248,17 @@ class AntBridge {
     //! Mise en forme de la ligne d'état (voir _heartbeat) — pure, parce que
     //! c'est elle qui sera relue ligne à ligne contre le .FIT de la montre.
     //! « - » est un jamais-reçu, distinct d'un 0 que le vélo a réellement dit.
-    public static function hbLine(elapsedS as Number, rx1 as Number, age as Number, watts as Number?, cadence as Number?, motorW as Number?, sent as Number, open as Number) as String {
+    //! Depuis la phase G, la ligne porte aussi « A= », le % d'assistance :
+    //! c'est la seule grandeur qui puisse expliquer la puissance enregistree
+    //! par la montre comme w x (1 - A) (docs/HANDOFF-ANT-BRIDGE.md §18).
+    public static function hbLine(elapsedS as Number, rx1 as Number, age as Number, watts as Number?, cadence as Number?, motorW as Number?, assistPct as Number?, sent as Number, open as Number) as String {
         return "HB t=" + elapsedS.toString()
             + " rx1=" + rx1.toString()
             + " age=" + age.toString()
             + " w=" + _hbv(watts)
             + " cad=" + _hbv(cadence)
             + " mot=" + _hbv(motorW)
+            + " A=" + _hbv(assistPct)
             + " sent=" + sent.toString()
             + " open=" + open.toString();
     }
@@ -477,16 +482,17 @@ function hbLineCarriesEmittedValues(logger as Test.Logger) as Boolean {
     // La question ouverte du facteur ~10 ne se fermera qu'en comparant la
     // valeur EMISE (journal de l'Edge) a ce que l'epix a enregistre (.FIT).
     // La ligne porte donc exactement ce que le modèle contient à cet instant.
-    var line = $.AntBridge.hbLine(610, 3512, 120, 137, 84, 262, 2740, 2);
+    var line = $.AntBridge.hbLine(610, 3512, 120, 137, 84, 262, 76, 2740, 2);
     Test.assertEqualMessage(true, line.find("HB t=610") >= 0, "elapsed seconds anchor the line in the ride");
     Test.assertEqualMessage(true, line.find("rx1=3512") >= 0, "BLE frames received since start");
     Test.assertEqualMessage(true, line.find("age=120") >= 0, "data age in ms");
     Test.assertEqualMessage(true, line.find("w=137") >= 0, "the watts the bridge transmits right now");
     Test.assertEqualMessage(true, line.find("cad=84") >= 0, "the rpm the bridge transmits right now");
     Test.assertEqualMessage(true, line.find("mot=262") >= 0, "motor power, to tell Power from Motor on the two screens");
+    Test.assertEqualMessage(true, line.find("A=76") >= 0, "assist %, the only quantity left that could scale our watts by ~0.24");
     Test.assertEqualMessage(true, line.find("sent=2740") >= 0, "successful sends, the counter of the .FIT arithmetic");
     Test.assertEqualMessage(true, line.find("open=2") >= 0, "channels held");
-    var blank = $.AntBridge.hbLine(30, 0, 2147483647, null, null, null, 0, 0);
+    var blank = $.AntBridge.hbLine(30, 0, 2147483647, null, null, null, null, 0, 0);
     Test.assertEqualMessage(true, blank.find("w=-") >= 0, "a never-received value prints dash, never a fake 0");
     return true;
 }
@@ -511,14 +517,14 @@ function radioSuffixCarriesPerChannelCounters(logger as Test.Logger) as Boolean 
     Test.assertEqualMessage(true, $.AntBridge.radioSuffix(null, null).find("bp n=0") >= 0, "no channel at all still prints");
     // Budget : le journal de l'appareil fait ~5 ko et tourne.  Une ligne par
     // battement de 10 s sur 8 minutes doit tenir dans les deux fichiers.
-    var line = $.AntBridge.hbLine(300, 600, 120, 180, 95, 240, 1200, 2) + $.AntBridge.radioSuffix(bp, lev);
+    var line = $.AntBridge.hbLine(300, 600, 120, 180, 95, 240, 80, 1200, 2) + $.AntBridge.radioSuffix(bp, lev);
     System.println("HBLEN " + line.length());
     Test.assertEqualMessage(true, line.length() < 200, "one heartbeat line stays far under the journal budget");
     // Deuxieme mesure, le cas reel des la premiere emission : la page est la.
     // C'est cette longueur-la qui tient dans les 5 ko du journal, pas la
     // precedente ; l'imposer ici evite d'ecrire dans la doc un chiffre devine.
     bp.rememberPage($.AntPages.bpPowerPage(63, 76, 152, 190));
-    var withPage = $.AntBridge.hbLine(300, 600, 120, 180, 95, 240, 1200, 2) + $.AntBridge.radioSuffix(bp, lev);
+    var withPage = $.AntBridge.hbLine(300, 600, 120, 180, 95, 240, 80, 1200, 2) + $.AntBridge.radioSuffix(bp, lev);
     System.println("HBLENPAGE " + withPage.length());
     Test.assertEqualMessage(true, withPage.length() < 200, "a page on the line stays far under the journal budget");
     return true;

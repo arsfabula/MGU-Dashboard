@@ -937,3 +937,75 @@ de 17:38 s'exécute sans exception*, pas comme *les tests du code courant passen
 pas, mais la suite doit être relancée sur un banc qui installe le nouveau build avant d'en tirer quoi
 que ce soit.
 
+
+## 18. Phase F mesurée (09:14:14, 118 s au poignet) : l'identité commune est accordée, et ne change rien
+
+Le banc F posait les deux canaux au même numéro, 4661, le produit et le numéro de série
+communs (`AntPages.NUMBER_BP = NUMBER_LEV = 4661`). L'appareil a émis 650 trames BP sur
+210 s (3,1 Hz, `W=…,100,…` fenêtre par fenêtre, moyenne 100 W crête 100 W, **0 trame à 0 W**)
+et 652 trames LEV ; `open=2` tout du long. L'edge a donc bel et bien porté 100 W sur les
+deux canaux, sans la moindre trame vide.
+
+Ce que le `.FIT` de la montre (25222122275, 119 points à 1 Hz) dit, lui :
+
+| ce qu'on demandait | ce qui est mesuré |
+|---|---|
+| la montre déclare-t-elle notre canal comme émetteur ? | **oui, pour les deux.** `device_info` type 20 (LEV) **et** type 11 (BicyclePower) portent `serial_number=4661`, `product=21553`, `manufacturer=garmin`, `source_type=antplus`, `ant_network=antplus` : trois entrées « NOTRE PONT », une par canal apparié |
+| y a-t-il un autre capteur de puissance dans la session ? | non. Le seul type 11 est le nôtre ; les 12 entrées `source_type=local` sont les capteurs internes de la montre (déjà vues dans le fichier de référence, §16) |
+| la puissance enregistrée vient-elle de nos trames ? | **non.** `power` : min 1, **médiane 24**, max 62 ; `powerwho.py 100` : **0 point sur 119 à ±2 W des 100 W posés**, écart médian 76 W |
+| et la cadence ? | `cadence` médiane 76, max 97 : c'est bien la nôtre (le journal porte les mêmes octets cadence). Le lien radio fonctionne, le champ cadence traverse |
+
+Autrement dit : la montre nous apparie, nous enregistre comme capteur de puissance,
+lit notre cadence — et n'utilise pas nos watts. L'hypothèse de l'identité commune
+(tableau §16, ligne « power plat à 100 W ») est **réfutée par le haut** : ce n'est pas
+le numéro qui bloquait l'appariement, l'appariement était déjà pris.
+
+### 18.1 Le rapport n'est pas un facteur d'échelle : c'est une autre grandeur
+
+`hbvsfit.py` (calage des horloges par la cadence, −85 s de décalage montre/edge, corr 0,991 —
+l'horloge de la montre est en UTC) :
+
+```
+-- cadence  : rapport médian .FIT/journal 1,00 (min 0,89, max 1,07)
+-- puissance: corr −0,550, rapport médian 0,32 (min 0,08, max 0,95)
+```
+
+La cadence passe à 1,00, la puissance non : il ne reste aucune explication par l'octet
+que nous posons — ni l'encodage Table 8-1, vérifié octet par octet dans le journal
+(`p=10.<evt>.ff.<cad>.<cum>.<W>` = `10.13.ff.4c.07.40.64.00` : cadence 0x4c=76, cumul
+0x4007=16391 J, puissance 0x0064=100 W), ni un facteur 10, ni l'usure du cumul.
+
+`powersource.py` sur nos deux fichiers : corr(power, vitesse) = **−0,252**, corr(power, v³) =
+−0,240. Ce n'est pas non plus une puissance recalculée par la montre depuis sa vitesse.
+
+La forme des nombres accuse autre chose : `power` est **non nul quand `cadence` est à 0**
+(ligne du haut du classement, `08:14:14 power=61 cad=0`) — ce que ne produit aucun capteur
+au pédalier, mais exactement ce qu'on attend d'une **puissance moteur**, qui tourne à l'arrêt.
+La moyenne 25 W au poignet pendant que l'edge affichait 100 W constants, et le rapport 0,32
+déjà mesuré en phase D (0,24), pointent vers une soustraction : la montre enregistrerait la
+puissance **résiduelle** après une grandeur qu'elle connaît déjà, pas la nôtre.
+
+### 18.2 Ce qui reste ouvert, et le banc qui le ferme
+
+Trois grandeurs jamais variées portent la puissance entre le vélo et la montre : l'activité
+`e_bike_mountain` (annulée §16), le pourcentage d'assistance, et le pourcentage de puissance
+moteur. Les deux dernières sortent de notre BLE FD6D et ne sont **jamais** émises sur nos pages :
+`AntPages.levSpeedSystem1Page` écrit un `travelMode` (Table 5-4) et `levBatteryStatePage` un
+pourcentage d'assistance — **mais aucun octet ne porte une puissance moteur, et le fichier de
+référence §16, lui, enregistre `ebike_assist_mode` à chaque point (vues 7 et 4), ce que le nôtre ne fait pas.**
+
+Le banc G ferme cette question sans toucher à la puissance posée : le journal porte désormais
+`A=<% assistance>` (`AntBridge.hbLine`, test `hbLineCarriesEmittedValues`) et `hbvsfit.py`
+ajoute une section « puissance PREVUE w × (1 − A/100) ». Un seul ride, le même banc que F
+(100 W constants), et la réponse est directe :
+
+| ce que rend le banc G | conclusion |
+|---|---|
+| rapport `.FIT / (w × (1 − A/100))` ≈ 1,00 | la montre enregistre la puissance du cycliste, pas celle de l'antenne : la sienne est calculée, notre canal BP n'est qu'un cadencier. Le pont doit porter la puissance moteur, pas la puissance pédale |
+| rapport ≈ 0,32, comme avec `w` seul | l'assistance n'explique pas non plus : la montre ne consomme pas le champ de puissance d'un appareil qu'elle apparie pourtant. Prochaine étape : comparer nos octets BP avec un enregistreur ANT+ indépendant |
+| rien de lisible (corr ~0) | la corrélation puissance/vitesse négative de nos deux fichiers est un artefact d'échantillonnage, il faut reprendre l'attribution avant toute nouvelle idée |
+
+Monte du banc G : `-d edgeexplore` 162 972 octets, md5 `AB02FBC95E4A7C79CCB7A45DB7235396`,
+journal zéro à la monte. Le build de banc est instrumenté et dépasse le plafond `enduro`
+(35 978 octets) ; la porte de sortie reste le commit qui retire l'instrumentation.
+
