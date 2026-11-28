@@ -1071,3 +1071,32 @@ journal zéro à la monte. Taille enduro hors tests **36 078 octets** (instrumen
 le budget du commit de dépouillement monte à 3 310). Le protocole de mesure est dans
 `docs/BUILD.md` côté réglages : activer « Mode démo » dans les réglages du champ de données,
 garder le pont activé, sortir ~3 min edge+montre vélo hors tension, **rebrancher l'edge aussitôt**.
+
+### 19.2 Réglages hors écran : la passe Garmin Connect Mobile (2026-11-28)
+
+Sur l'edge, le menu d'options d'un champ de données ne s'ouvre jamais — mesuré déjà à la
+décision D5, reconfirmé par l'utilisateur au banc H : impossible d'activer « Mode démo » sur
+l'appareil. La passe officielle est celle des **app settings** du SDK (doc Core Topics
+« Properties and Settings ») : `<properties>` + `<settings>` dans les resources, éditables
+depuis Garmin Connect Mobile / Garmin Express, lues à l'exécution par
+`Application.Properties.getValue()`.
+
+Ajouté : `resources/settings.xml` déclare les neuf réglages (démo, pont, étiquettes, cinq
+métriques, FTP 0-400) avec **les mêmes ids que les clés de `EbikeConfig`** (ids sans points :
+la référence ressource `@Properties.<id>` doit rester parsable). `EbikeConfig._any` lit dans
+l'ordre **stockage local (menu appareil) → propriété application (téléphone) → défaut**, donc
+le choix fait sur un appareil à menu gagne localement, et sur l'edge seule la passe téléphone
+existe. Les défauts `settings.xml` sont égaux aux défauts du code ; le test
+`configPropertyNamesResolve` (nécessite `import Toybox.Test` dans le fichier — pic du 2026-11-28 :
+sans import, `Cannot resolve type 'Test.Logger'`) ne détecte pas la dérive silencieuse id/constante,
+mais la compile échoue déjà si une `propertyKey` est inconnue. Les anciennes clés `cfg.*` à points
+sont abandonnées : rien n'avait jamais été stocké sous ces clés sur l'edge.
+
+Conséquence pour le banc H : « Mode démo » s'active depuis les réglages de l'application dans
+Garmin Connect Mobile, pas sur l'edge. Le fichier `E:\GARMIN\Apps\LOGS\MGUDASH.TXT` absent à la
+monte est normal : il est créé par la première ligne de journal (l'écriture est le flux
+`System.println` du programme, pas un `File.` de notre code), donc ~10 s après le démarrage de
+l'activité qui héberge le champ. Monte H avec réglages : 167 132 octets,
+md5 `E9FBCF0878F516D9617069F435A822F4` (build SDK 9.3.0 explicitement — les montes du matin
+étaient parties sur le SDK 9.1.0 par un `-First 1` du script, sans effet visible à l'appareil).
+Taille enduro hors tests 36 223 octets ; budget de dépouillement 3 455.

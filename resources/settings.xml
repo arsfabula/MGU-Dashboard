@@ -1,0 +1,50 @@
+<resources xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://developer.garmin.com/downloads/connect-iq/resources.xsd">
+    <!-- App settings edited from Garmin Connect Mobile / Garmin Express (SDK doc
+         "Properties and Settings").  This is the ONLY settings path that works
+         on an Edge Explore: measured (decision D5, kept 2026-11-28) that a data
+         field's options menu never opens there, so without these properties the
+         demo mode and the bridge toggle would be unreachable on the very device
+         the bridge targets.  The property ids double as the storage keys read by
+         EbikeConfig; dots in ids are avoided on purpose - the resource reference
+         @Properties.<id> must stay parsable.  -->
+    <properties>
+        <property id="cfgDemo" type="boolean">false</property>
+        <property id="cfgBridge" type="boolean">true</property>
+        <property id="cfgLabels" type="boolean">true</property>
+        <property id="cfgMetricMotorPower" type="boolean">true</property>
+        <property id="cfgMetricCadence" type="boolean">true</property>
+        <property id="cfgMetricAssist" type="boolean">true</property>
+        <property id="cfgMetricBattery" type="boolean">true</property>
+        <property id="cfgMetricRange" type="boolean">true</property>
+        <property id="cfgFtp" type="number">0</property>
+    </properties>
+    <settings>
+        <setting propertyKey="@Properties.cfgDemo" title="@Strings.DemoMode">
+            <settingConfig type="boolean" />
+        </setting>
+        <setting propertyKey="@Properties.cfgBridge" title="@Strings.AntBridge">
+            <settingConfig type="boolean" />
+        </setting>
+        <setting propertyKey="@Properties.cfgLabels" title="@Strings.Labels">
+            <settingConfig type="boolean" />
+        </setting>
+        <setting propertyKey="@Properties.cfgMetricMotorPower" title="@Strings.MotorPower">
+            <settingConfig type="boolean" />
+        </setting>
+        <setting propertyKey="@Properties.cfgMetricCadence" title="@Strings.Cadence">
+            <settingConfig type="boolean" />
+        </setting>
+        <setting propertyKey="@Properties.cfgMetricAssist" title="@Strings.Assistance">
+            <settingConfig type="boolean" />
+        </setting>
+        <setting propertyKey="@Properties.cfgMetricBattery" title="@Strings.Battery">
+            <settingConfig type="boolean" />
+        </setting>
+        <setting propertyKey="@Properties.cfgMetricRange" title="@Strings.Range">
+            <settingConfig type="boolean" />
+        </setting>
+        <setting propertyKey="@Properties.cfgFtp" title="@Strings.Ftp" prompt="@Strings.FtpPrompt">
+            <settingConfig type="numeric" min="0" max="400" errorMessage="@Strings.FtpError" />
+        </setting>
+    </settings>
+</resources>
