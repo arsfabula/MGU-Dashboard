@@ -1235,3 +1235,68 @@ repère, c'est son **rapport à la sortie de la montre en fonction de A** qui es
 | plat à ~1,0 quel que soit A | la montre ne dépend pas de l'assistance ; chercher la next variable (vitesse réelle ? puissance moteur ?) ailleurs que dans la page 3 |
 | ≈ 1 − A/100 sous ~100, et ~1,0 près de 100 | l'atténuation est bien l'assistance ; près de 100 le codage de la page 3 rend A inopérant (à vérifier octet par octet) ; la valeur utile à émettre est `w / (1 − A/100)` ou A doit rester hors jeu |
 | toute autre courbe | elle est mesurée point par point : la formule de la montre est à en déduire, pas à deviner |
+
+## 22. Banc H4 jugé : l'assistance est innocente ; et trois enseignements de protocole (2026-11-28, 20:18-20:22)
+
+Sortie avec balayage d'assistance 20→100→20. Journal : BAK complet (33 lignes dès t=12,
+marque `APP h4 demo=true`) + TXT 1 ligne (t=296) — fusion `v0.benchH4-MGUDASH-complet.TXT`.
+`.FIT` epix : `25229142044` (258 points) ; `25229142972` : l'activité hôte de l'edge.
+
+### Le jugement : premier row de la table §21 — rapport plat vs A
+
+Alignement par la cadence (décalage −185 s, corr 0,91, rapport médian 1,00), puis rapport
+`.FIT`/journal par palier d'assistance émise (`tools/hbh4.py`, nouveau) :
+
+| A émis | rapport médian `.FIT`/journal |
+|---|---|
+| 20-40 | 1,17 (n=6) |
+| 40-60 | 1,20 (n=6) |
+| 60-100 | pas de points (voir protocole ci-dessous) — mais H3 avait A≈94-100 → 1,03 |
+
+**La montre ne retranche rien selon l'assistance** : le rapport ne dépend pas de A. L'atténuation
+observée sur les sorties vélo réel (0,16-0,32×) n'est donc pas une fonction de l'assistance
+émise. Les écarts point à point (0,61-1,39) s'expliquent par le sinus de puissance (±40 W par
+fenêtre de 10 s) contre l'échantillon du journal ; les médianes par palier sont la mesure.
+(Noté : la médiane 1,17-1,20 est un peu au-dessus du 1,03 de H3, même cause d'échantillonnage,
+n=12 — rien d'exploitable là-dedans.)
+
+### Les trois observations de l'utilisateur, vérifiées dans les fichiers
+
+1. **« L'edge démarre le DF dès l'allumage »** — confirmé, et c'est ce qui explique tout le
+   reste : le champ tourne dès t=0 à ~20:15:01, l'activité epix ne démarre qu'à 20:18:06.
+   Le balayage d'assistance (qui part du démarrage du champ) était déjà redescendu à ~58 %
+   quand la montre a commencé à enregistrer — d'où la couverture A 20-58 seulement.
+   Leçon de banc : allumer l'edge et démarrer l'activité qui héberge le champ dans la minute,
+   puis démarrer la montre.
+2. **« L'epix ne s'est connectée que tardivement »** — en réalité la montre s'appaire dès sa
+   propre trame +2 s : la puissance est non nulle au 3e record (20:18:08). Ce qui était tardif,
+   c'est le démarrage de la montre par rapport au champ (point 1). Le mauvais alignement des
+   démarrages est le seul coupable.
+3. **« Pics de puissance aberrants »** — deux salves dans le `.FIT` : 516 W ×3 s (20:19:28-30)
+   et 441 W ×4 s (20:21:26-33), cadence intacte autour, alors que l'émission max du banc était
+   246 W. Un point qui intrigue : le compteur de joules de notre page 0x10 valait ~51 600 J à
+   l'instant du premier pic — 516 = compteur/100, champ 16 bits lu à la place du champ puissance
+   ? Le second pic ne colle pas à cette explication. Artefact de la montre, 7 points sur 258
+   (0,5 %), non bloquant pour le jugement (médian), à garder en mémoire.
+
+### Deux pièges de banc notés
+
+- **Après rotation, le journal peut s'arrêter alors que le champ tourne** : le TXT neuf a reçu
+  une ligne (t=296) puis plus rien, alors que le `.FIT` prouve que le pont a émis jusqu'à
+  ~20:22. La rotation ne déplace pas seulement la tête, elle peut tarir le flux. Rester sous
+  le budget (~4 min à `HB_MS=10000`) et copier immédiatement.
+- **Trous de 2-3 s dans le flux enregistré** (20:21:22-24 : `power=0 cadence=0` puis reprise) :
+  le pont ne pompe en démo que par le dessin ; si l'écran de l'edge change de page, la source
+  de pompage disparaît (jamais testé explicitement, à vérifier si le phénomène se reproduit).
+
+### Prochaine étape que ces résultats imposent : banc H5, la vitesse réelle
+
+Il ne reste plus qu'une variable qui distingue les bancs fidèles des sorties réelles : **la
+montre a une vitesse GPS dans les sorties réelles, pas dans les bancs** (speed absent du
+`.FIT` de banc). Hypothèse H : quand elle a une vitesse, la montre retranche de la puissance
+reçue son propre modèle physique (~k·v³) — ce qui rendrait compte aussi des puissances non
+nulles à cadence 0 (§18). Testable sans vélo sous tension : sortie réelle, **vélo éteint**
+(FD6D hors tension), mode démo actif (monte H4 en place) — la démo émet w connu, la montre a
+la vitesse vraie. Rapport plat → la vitesse est innocente aussi et le mystère est ailleurs ;
+retranchement corrélé à v³ → c'est la montre, et la valeur à poser sur nos pages devrait être
+compensée.

@@ -67,6 +67,8 @@ bench-G rides of 2026-11-28 have no journal left: never written, or destroyed by
 sideload's `Remove-Item` - the zero command was not logged either time). Absence of the file
 is also the intended production state: without it `System.println` writes nothing, so a
 released install leaves no stray log file behind - do not add file creation to the app itself.
-It rotates at ~5 kB, roughly **6 minutes** of
+It rotates at ~5 kB, roughly **4 minutes** of
 HB lines: mount the Edge (`E:`) immediately after the test, before anything else writes to the
-journal.
+journal. Measured 2026-11-28: after a rotation the fresh TXT received one line and then went
+silent while the field kept running (the .FIT proves the stream continued) - rotation can dry
+up the flow, so never plan a ride that reaches rotation.
