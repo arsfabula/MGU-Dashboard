@@ -1211,3 +1211,27 @@ réelle, les valeurs moteur. Observation qui colle : le facteur observé en vél
 est proche de `1 − A/100` avec le A réel — mais le banc A≈100 a donné rapport 1,03, pas 0.
 Reste à cartographier la fonction de transfert de la montre : un banc démo faisant **balayer
 l'assistance de 20 à 100 %** (banc H4) la mesurerait directement, point par point.
+
+## 21. Banc H4 préparé : balayage d'assistance 20→100→20 (2026-11-28, soir)
+
+H3 a prouvé la fidélité du canal (rapport 1,03) avec A≈94-100 ; les sorties vélo réel
+enregistraient 0,16-0,32× avec A 70-90. La seule variable qui reste à isoler est **l'assistance
+émise elle-même**. Le démo la fait maintenant balayer en triangulaire **20→100→20 sur 240 s**,
+sans bruit (le H3 a montré que son bruit ±25 W brouille la comparaison point à point entre
+l'échantillonnage du journal à 10 s et celui du `.FIT` à 1 s). La puissance moteur simulée suit
+le niveau d'assistance (50 % = moteur ≈ cycliste) pour la cohérence d'affichage ; le couple
+w/cadence/vitesse du H3 est inchangé. Marque de build portée à `APP h4`.
+
+Monte H4 : `-d edgeexplore` 167 372 octets, md5 `41AC4E874AE62D03F79203588CF95CF9`, journal
+tronqué (fichier conservé). Compil `-t -l 2` propres sur les quatre appareils.
+
+Protocole : activité edge + VTT électrique epix, vélo hors tension, **≈ 4 min 30** (le balayage
+monte de 20 à 100 dans les 240 premières secondes ; rester sous la rotation du journal ~4-5 min).
+Rebrancher l'edge aussitôt. La puissance émise reste la sinus 100-260 W du H3 — elle sert de
+repère, c'est son **rapport à la sortie de la montre en fonction de A** qui est la mesure.
+
+| ce que le rapport `.FIT`/journal montre le long du balayage | conclusion |
+|---|---|
+| plat à ~1,0 quel que soit A | la montre ne dépend pas de l'assistance ; chercher la next variable (vitesse réelle ? puissance moteur ?) ailleurs que dans la page 3 |
+| ≈ 1 − A/100 sous ~100, et ~1,0 près de 100 | l'atténuation est bien l'assistance ; près de 100 le codage de la page 3 rend A inopérant (à vérifier octet par octet) ; la valeur utile à émettre est `w / (1 − A/100)` ou A doit rester hors jeu |
+| toute autre courbe | elle est mesurée point par point : la formule de la montre est à en déduire, pas à deviner |
