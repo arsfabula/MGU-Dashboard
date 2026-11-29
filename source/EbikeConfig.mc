@@ -22,8 +22,11 @@ const CFG_KEY_FTP = "cfgFtp";
 const CFG_KEY_BRIDGE = "cfgBridge";
 
 //! Bench H3 knob: forces demo mode at compile time, immune to both settings
-//! paths (see EbikeConfig.isDemo).  Set false - or remove - at the strip commit.
-const FORCE_DEMO = true;
+//! paths (see EbikeConfig.isDemo).  OFF again for bench H6 (real ride with
+//! the real FD6D feeding the model, docs/HANDOFF-ANT-BRIDGE.md §23): H3-H5
+//! cleared encoding, transport, pairing, assist and speed, the only remaining
+//! difference from the faithful benches is the real data source itself.
+const FORCE_DEMO = false;
 
 //! Settings access, two write paths one read path:
 //! 1. on-device settings menu (works on watches, never on an Edge Explore) ->
@@ -35,20 +38,19 @@ const FORCE_DEMO = true;
 //! in settings.xml match the code defaults below, so an untouched install reads
 //! the same on both paths.
 class EbikeConfig {
-    //! Demo mode. Bench H3 (docs/HANDOFF-ANT-BRIDGE.md §19.4): the compile-time
-    //! $.FORCE_DEMO answers first, independently of both settings paths — with
-    //! the code default AND the settings.xml default both true the device still
-    //! ran demo off (journal 2026-11-28: every HB line age=INT32_MAX).  The
-    //! only mechanism that fits: the property store keeps the value
-    //! materialized at FIRST install (cfgDemo=false of the first settings.xml
-    //! build) and a .PRG update does not reset it.  Unreachable-toggle history
-    //! kept for the strip commit: no on-device menu on an Edge (D5), and GCM's
-    //! app-settings editor does not list a sideloaded app (measured 2026-11-28).
+    //! Demo mode. Bench H6 (docs/HANDOFF-ANT-BRIDGE.md §23): back to the
+    //! product behavior - default off, and $.FORCE_DEMO false.  History kept
+    //! for the record: the toggle is unreachable on an Edge (no field menu,
+    //! D5; GCM app-settings editor does not list a sideloaded app, measured
+    //! 2026-11-28) and property defaults are materialized at FIRST install,
+    //! an update not resetting them - so the store of this Edge holds
+    //! cfgDemo=false either way, and the journal's `APP h6 demo=` line is
+    //! the control that proves it.
     public static function isDemo() as Boolean {
         if ($.FORCE_DEMO) {
             return true;
         }
-        return _getBool($.CFG_KEY_DEMO, true);
+        return _getBool($.CFG_KEY_DEMO, false);
     }
 
     //! The ANT+ re-emission bridge. Default ON for now (measured 2026-11-27:
@@ -155,7 +157,7 @@ function configPropertyNamesResolve(logger as Test.Logger) as Boolean {
     // detector: getValue() throws when settings.xml does not declare the key.
     // Reading through EbikeConfig also pins the defaults: an untouched install
     // must read the same on both paths.
-    Test.assertEqualMessage(true, $.EbikeConfig.isDemo(), "demo on by default for bench H (no reachable toggle on an Edge: sideload hides the app settings, D5 hides the field menu); strip commit restores false");
+    Test.assertEqualMessage(false, $.EbikeConfig.isDemo(), "demo off by default (product behavior restored for bench H6)");
     Test.assertEqualMessage(true, $.EbikeConfig.isBridgeEnabled(), "bridge on by default (D5: the phone path is the only reachable one on an Edge)");
     Test.assertEqualMessage(true, $.EbikeConfig.showLabels(), "labels on by default");
     Test.assertEqualMessage(true, $.EbikeConfig.isMetricEnabled($.CFG_KEY_METRIC_ASSIST), "metrics on by default");

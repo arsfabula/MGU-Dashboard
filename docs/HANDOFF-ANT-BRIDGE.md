@@ -1300,3 +1300,59 @@ nulles à cadence 0 (§18). Testable sans vélo sous tension : sortie réelle, *
 la vitesse vraie. Rapport plat → la vitesse est innocente aussi et le mystère est ailleurs ;
 retranchement corrélé à v³ → c'est la montre, et la valeur à poser sur nos pages devrait être
 compensée.
+
+## 23. Banc H5 jugé : la vitesse aussi est innocente ; reste la source réelle — banc H6 (2026-11-29, 10:28-10:31)
+
+Sortie réelle vélo éteint, démo forcé, les deux appareils démarrés presque ensemble (décalage
+d'horloge réduit à −30 s, contre −150/−185 avant — la leçon de §22 a servi). Journal fusionné
+`v0.benchH5-MGUDASH-complet.TXT` (37 lignes HB, 2 redémarrages), `.FIT` epix
+`25233540422` (80 points ; `25233526467` = l'activité hôte de l'edge).
+
+Outil nouveau : `tools/hbh5.py` (rapports par palier de vitesse + reliquat `w − .FIT` contre
+`v³` ; attention, `enhanced_speed` du .FIT est en mm/s).
+
+| mesure | résultat |
+|---|---|
+| rapport `.FIT`/journal | **médian 0,94** (0,85-1,16 hors le trou du redémarrage, n=16) |
+| vitesse GPS de la montre | présente toute la sortie, 14-22 km/h (`enhanced_speed`) |
+| reliquat `w − .FIT` vs `v³` | corr 0,11, reliquat ±25 W = bruit du démo — **aucun retranchement physique** |
+
+**La vitesse réelle ne change rien** : la montre enregistre notre puissance, en plein air, avec
+sa vitesse GPS. Avec H3 (fidèle, salle) et H4 (plat vs assistance), toutes les différences
+contrôlables entre bancs fidèles et sorties réelles 0,16-0,32× sont éliminées une par une :
+codage, transport, appairage, activité, assistance, vitesse. La seule qui reste est **la source
+des données du modèle ce jour-là : le FD6D réel** — et le fait que nos pages portaient alors
+`TEST_WATTS=100` posé sur un modèle réel, configuration jamais re-jugée en propre.
+
+### Observations de ce matin, à garder
+
+- Deux instances du champ ont vécu en même temps avant la sortie : l'instance de la vieille
+  monte (écran d'accueil de l'edge, `open=2`, pompage du démo actif) et celle créée par le
+  démarrage de l'activité. Deux canaux `dn=4661` simultanés ont existé brièvement. Les
+  appariements du `.FIT` et les rapports n'en sont pas troublés, mais leçon de banc :
+  **redémarrer l'edge avant un banc**, et vérifier dans le journal qu'une seule séquence
+  `TRY/OPEN/APP` précède la sortie.
+- Le vieux fichier TXT d'hier a tourné une deuxième fois ; le `BAK` du matin contenait la
+  dernière ligne de la sortie de la veille en tête —fusionner BAK+TXT et vérifier la
+  continuité des `t` avant de juger (fait ici).
+- Le trou `power=0 cadence=0` à t=112 correspond au second redémarrage du champ (le journal
+  porte `TRY/OPEN/APP h4` juste après) — la montre passe à zéro quand l'émetteur meurt, ce
+  qui explique en partie les puissances bizarres de fin de sortie vues au §22.
+
+### Banc H6 préparé : la sortie réelle propre, comportement produit
+
+`FORCE_DEMO=false`, défauts `cfgDemo` code et XML remis à `false` (le magasin de l'edge tient
+déjà false de son premier install ; la ligne `APP h6 demo=false` du journal en sera le contrôle),
+`TEST_WATTS=-1` inchangé — le champ passe‑through du modèle FD6D, exactement le produit. Monte
+H6 : `-d edgeexplore` 167 372 octets, md5 `45FB2D69FF291ADC3EA2F314B9114F6A`, journal tronqué.
+Taille enduro hors tests 36 357 (budget de dépouillement 3 589). Compil `-t -l 2` propres sur
+les quatre appareils.
+
+Protocole : redémarrer l'edge d'abord ; vélo sous tension (FD6D connecté), activité edge +
+VTT électrique epix, **4 min maximum**, les deux démarrages à moins d'une minute d'écart ;
+rebrancher l'edge aussitôt. Table de jugement :
+
+| ce que le `.FIT` enregistre | conclusion |
+|---|---|
+| la puissance réelle du modèle (rapport ~1) | le 0,16-0,32× des campagnes D-G était un artefact de leur instrumentation (TEST_WATTS posé sur un modèle réel) — le pont fonctionne en sortie réelle, on peut débrancher l'instrumentation |
+| encore ~0,25× de ce que la page porte | la source réelle est en cause : ce que le FD6D envoie au modèle déforme quelque chose que la montre voit via nos pages LEV/BP — le journal complet (w/mot/A/vitesse) dira quelle quantité |
