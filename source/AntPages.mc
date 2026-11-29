@@ -112,7 +112,10 @@ const HB_MS = 10000;
 //! À remettre à -1 dans le commit de dépouillement, avec HB_MS. Éteint pour le
 //! banc H (§19) : le mode démo fournit déjà une série connue et VARIANTE
 //! (sinus 100-260 W, période ~44 s), bien plus discriminante qu'une constante.
-const TEST_WATTS = -1;
+//! Banc H9 (§26) : rallumé à 200 W CONNUS, comportement produit (BLE actif),
+//! pédalier tourné à la main vélo sur pied d'atelier — le facteur ~1/4 ne
+//! dépendre que de la présence BLE est exactement ce que ce banc juge.
+const TEST_WATTS = 200;
 
 class AntPages {
     //! Common Page 16 (0x10) - Power Only, Table 8-1 : compteur d'événement sur

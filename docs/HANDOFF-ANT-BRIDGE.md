@@ -1515,3 +1515,43 @@ banc indoor suivant : sinus descendant 40-80 W pour l'isoler sans le vélo.
 
 Monte H8 : `167 644` octets, md5 `5BA89BF9C28DBF13D551C4416CE6FD68`, journal tronqué. Compil `-t -l 2` propres sur les
 quatre appareils. Marque de contrôle attendue : `APP h8 demo=false bridge=true`.
+
+## 26. Banc H8 jugé : l'émission tenue à 1 s ne change rien — et la loi qui unifie toute la campagne apparaît (2026-11-29, 14:45-14:48 UTC)
+
+Monte H8 (md5 `5BA89BF9…`, contrôle `APP h8 demo=false bridge=true` propre). Sortie réelle niveau 0,
+la page de puissance émet la moyenne glissante tenue 1 s.
+
+### Trois faits nouveaux
+
+1. **L'émission tenue est jugée sur ses propres valeurs** (journal rejoué avec w= recopié des octets
+   p=, fichier v0.benchH8-emis.TXT) : corr **0,970**, rapport médian **0,22**, moyennes 61,3 W émis
+   vs 11,7 W enregistrés. La montre reproduit la FORME de notre signal et l'atténue ~1/4,5. La
+   cadence de pompage et la nature instantanée/bruitée du flux sont donc écartées à leur tour —
+   la version tenue du même flux donne le même facteur que la version crue (H6 : 0,25).
+2. **Le FD6D lui-même est un flux pulsé** : le journal montre `w=0 cad=0` avec `age=4` (la trame
+   la plus fraîche dit zéro) alternant avec `w=300 cad=91`, rx1 ≈ 2/s. C'est une découverte sur le
+   vélo : la puissance pédalier arrive par rafales. Notre affichage edge clignote donc 0-300 ; le
+   moyenneur du modèle (§powerW3s) est le bon comportement pour l'écran.
+3. **La loi unifiée** : en relisant tout le dossier contre cette lecture — H2 et campagnes D-G
+   (constante TEST_WATTS=100 sur sorties réelles : médianes 24-29, jamais un point à ±2 W),
+   H6 (0,25), H8 (0,22) : **tout essai vélo sous tension / BLE connecté a enregistré ~0,2-0,32×**.
+   Tous les bancs où le BLE était absent (H3, H4, H5, H7 — démo, vélo hors tension, y compris en
+   émettant des valeurs constantes connues) ont enregistré ~1,0×. La constante de 100 W élimine
+   magnitude, contenu et cadence d'émission : le facteur ~1/4 ne dépend que d'une chose — **la
+   connexion BLE du FD6D est active sur l'edge**. (Le coexistence ANT+/BLE sur la radio unique
+   2,4 GHz de l'edge est le mécanisme physique candidat ; la perte de paques expliquerait une
+   valeur tenue plus vieille, pas un facteur — il reste à comprendre, mais le déclencheur est désigné.)
+
+### Banc H9 : confirmer le déclencheur BLE sans quitter l'intérieur
+
+TEST_WATTS=200 (constante connue), comportement produit (démo off, BLE connecté), **vélo sur
+pied d'atelier, pédalier tourné à la main ~2 min** cadence ~70-90). Pages = 200 W constants,
+BLE actif par la traction du pédalier — seul H7 diffère par le vélo éteint.
+
+| résultat | conclusion |
+|---|---|
+| ~40-60 W | déclencheur confirmé : la seule connexion BLE active divise par ~4. Correctifs candidats côté émission : réduire le nombre de caractéristiques souscrites (8 RX souscrites, 11,6 notifications/s mesurées), espacer/désactiver les pages inutiles, ou émettre le BP sur un canal/une période moins exposés — puis re-test |
+| ~200 W | le BLE présent ne suffit pas ; il faudrait le cycle de pédalage réel (flux RX1 ~2/s) — banc suivant : pareil en pédalant fort 2 min |
+
+Monte H9 : `-d edgeexplore` 167 644 octets, md5 `9C9C450A8A2A1774E7300B5A42203F0D`, journal tronqué. Marque de contrôle :
+`APP h9 demo=false bridge=true`.
