@@ -1598,3 +1598,73 @@ conservée — cf. le système natif 19847 de §16). Protocole identique à H9 :
 Monte H10 : `-d edgeexplore` 167 644 octets, md5 `9D846BFEDECB91AA2C683DC63202F217`, journal tronqué. Marque de contrôle :
 `APP h10 demo=false bridge=true`. Sur l'epix, deux appareils e-bike peuvent apparaître (le nôtre
 5101, celui du vélo) — le noter si l'écran de jauge le montre.
+
+## 28. Banc H10 jugé : le vélo émet son PROPRE ANT+ Bicycle Power — la montre enregistre le vélo depuis le début (2026-11-29, 17:16-17:19 UTC, intérieur)
+
+Monte H10 (md5 `9D846BFE…`, numéro 5101, TEST_WATTS=200, contrôle `APP h10 demo=false bridge=true`).
+Protocole : pied d'atelier, vélo sous tension, epix d'abord seul (recherche : RIEN de visible), puis
+edge allumé, recherche epix : « 2 capteurs visibles et appairés ». L'utilisateur note le même
+comportement qu'H9.
+
+### La preuve, dans l'ordre des horloges
+
+Le .FIT de l'epix (`25238224730`) commence à 17:16:15 (heure montre). Notre champ ne démarre que vers
+17:17:2x (journal, 1 redémarrage ; premier `HB t=8` aligné +~70 s). Pourtant :
+
+- **dès 17:16:15** — avant même que notre canal BP existe — les enregistrements portent déjà
+  `power` + `cadence=0` + `ebike_battery_level` : 216, 233, 71, 337, 1, 149, 101, 90, 207, 186… ;
+- la table `device_info` de l'activité ouvre une entrée BicyclePower **sans produit ni numéro de
+  série**, `source=antplus`, `ant_device_number=2` (@0x0ae7, device_index 3, créée à 17:16:15) ;
+- notre 5101 n'apparaît dans cette table qu'à 17:16:21 (canal ouvert) — et nos pages portaient
+  `c8.00` (200 W constants) vérifiés octet par octet pendant tout l'essai.
+
+Donc **les watts enregistrés pendant qu'aucune de nos pages n'était dans les ondes viennent d'un
+second émetteur Bicycle Power : le vélo lui-même**. La recherche capteurs avant l'activité n'avait
+rien trouvé : l'ANT+ du FD6D ne s'allume que quand le vélo est sous tension ET déjà appairé en BLE
+(le bord l'a ré-accaparé à l'allumage, ~17:16:1x). Sigma/maxon le documente : le système est
+« BLE **et** ANT+ LEV » — l'ANT+ Bicycle Power (numéro 2) est émis en plus du BLE FD6D.
+
+Le fichier H9, lui, ne déclarait qu'un seul émetteur type 11 — une ambiguïté assumée ici : soit la
+montre a fusionné les deux flux type 11 dans une seule entrée (nous en numéro 4661, le vélo sous le
+sien), soit le vélo était muet en ANT+ ce jour-là. Cette zone grise ne touche pas la preuve de H10 :
+des watts enregistrés avant notre première page, c'est mécanique.
+
+### Ce que cela relit — toute la campagne
+
+| observation ancienne | relecture |
+|---|---|
+| D–G, H2, H6, H8 : 0,16-0,32× sur sorties réelles, même avec TEST_WATTS=100 constant | la montre enregistrait la puissance MESURÉE PAR LE VÉLO (pulsée, moyenne basse), jamais nos octets |
+| H9 : ~35 W stables en pédalant, bruit (1-337) à l'arrêt | idem : le bruit à l'arrêt, ce sont les pages du vélo telles que la montre les parseme ; les 35 W, votre puissance réelle au pied d'atelier |
+| H3-H5, H7 : fidélité ~1,0 en démo vélo éteint | le seul moment où le seul émetteur type 11 était NOUS — notre encodage est donc bon, validé |
+| « 2 capteurs appairés » aux recherches | au moins l'un des deux est le vélo (type 11 et type 20 lui aussi), pas nous |
+
+La « loi BLE » du §26 était un artifact de corrélation : ce n'est pas la présence BLE qui atténuait,
+c'est la présence de l'émission ANT+ du vélo, qui n'existe que quand le vélo est sous tension/appairé.
+La collision d'identité (4661) est MORTE — le vélo tient le numéro 2, pas le nôtre. La coexistence
+radio BLE/ANT n'est plus coupable de rien : le flux de nos pages est intégralement reçu (le .FIT
+déclare nos 4 entrées, la cadence enregistrée colle à la nôtre, corr 0,995 — mais la cadence du
+vélo est la même source FD6D, ce n'est pas une preuve d'enregistrement de nos octets).
+
+### Ce qui reste à décider (produit)
+
+Le pont n'a jamais été jugé EN USAGE sur un vélo sous tension : la montre a toujours préféré
+l'émetteur du vélo. Deux questions ouvertes, une seule jugée par banc :
+1. la montre choisit-elle le premier découvert, l'appairé, ou tout premier émetteur type 11 reçu ?
+2. notre LEV 5101 a-t-il déjà été utilisé (le `ebike_battery_level` des sessions où nous étions seuls
+   à l'émettre, vendredi 17:1x, venait-il de nous ?) — secondaire.
+
+### Banc H11 : rendre le vélo muet en ANT+, sans rien re-monter
+
+Monte inchangée (5101, TEST_WATTS=200). Protocole, sur l'epix EN COURS d'activité :
+1. démarrer l'activité e-bike, pédalier tourné ~1 min (comportement attendu : encore ~35 W = le vélo) ;
+2. pendant l'activité, Settings → Capteurs : supprimer l'entrée Bicycle Power qui n'est PAS le nôtre
+   (le doublon — après H10 il y a forcément deux « puissance vélo » appairés, noter leurs noms) ;
+3. pédaler encore ~2 min.
+
+| résultat | conclusion |
+|---|---|
+| ~200 W après suppression | le pont fonctionne, l'unique défaut était l'émetteur du vélo qui court-circuite. Correctif produit = guidance (désactiver/oublier le capteur du vélo) + possiblement documenter le numéro 2 du FD6D |
+| toujours ~35 W/bruit | la montre n'enregistre toujours pas, même quand nous sommes le seul capteur appairé — retour à la coexistence radio, attaque souscriptions BLE |
+
+Journal de la monte en place : md5 `9D846BFEDECB91AA2C683DC63202F217`, marque `APP h10` (inchangée,
+aucun portage nécessaire).
