@@ -46,6 +46,8 @@ class BleManager extends BluetoothLowEnergy.BleDelegate {
     //! field is built; update() is invoked per received frame (below), so
     //! activity recording continues even while the field page isn't displayed.
     private var _fit as EbikeFitContributor? = null;
+    //! Compteur du banc H12 ($.BENCH_DEMO_BLE) : notifications vues et écartées.
+    private var _benchSkipped as Number = 0;
     private var _bridge as AntBridge? = null;
     //! False once stop() ran: the system keeps calling the delegate (there is
     //! no way to unregister it), so every callback must ignore late traffic
@@ -275,6 +277,25 @@ class BleManager extends BluetoothLowEnergy.BleDelegate {
 
     public function onCharacteristicChanged(characteristic as BluetoothLowEnergy.Characteristic, value as ByteArray) as Void {
         if (!_active) {
+            return;
+        }
+        //! Banc H12 ($.BENCH_DEMO_BLE, dossier §31) : la notification arrive et
+        //! pompe le pont, mais rien n'est appliqué au modèle — la démo garde
+        //! la main sur les pages. C'est la charge radio BLE seule que le banc
+        //! juge, pas le contenu du flux.
+        if ($.BENCH_DEMO_BLE && $.EbikeConfig.isDemo()) {
+            _benchSkipped++;
+            if ((_benchSkipped & 63) == 0) {
+                //! Marque de contrôle du banc : la notification EST arrivée, elle
+                //! n'est PAS appliquée. Sans cette ligne le banc ne serait pas
+                //! vérifiable depuis le journal.
+                System.println("BLEK n=" + _benchSkipped);
+            }
+            WatchUi.requestUpdate();
+            var bp = _bridge;
+            if (bp != null) {
+                bp.onBleFrame();
+            }
             return;
         }
         try {

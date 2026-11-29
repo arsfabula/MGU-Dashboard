@@ -1759,3 +1759,42 @@ Edge seul suffit (vélo éteint bienvenu), activité e-bike sur l'epix ~3 min.
 |---|---|
 | courbe 100-370 W qui suit la vitesse simulée, jamais 200 | l'activité e-bike de la montre DERIVE la puissance et ne lit jamais le champ instantané : la chaîne de réception n'a jamais été en cause, le produit se conçoit autour de ce fait (profil classique + notre capteur de puissance, ou émettre ce que le profil e-bike sait lire) |
 | 200 W constants | elle lit bien notre champ ; retour total à la loi BLE, attaque : souscriptions BLE réduites |
+
+## 31. Banc H11 jugé : la montre LIT notre champ de puissance. Le seul facteur restant est le BLE actif (2026-11-29, 18:03-19:04 UTC)
+
+Monte H11 (md5 `02D7994D…`, marque `APP h11 demo=true bridge=true`). Démo + TEST_WATTS=200 : pages
+BP à 200 W constants contredisant la vitesse simulée de la démo. Résultat .FIT (`25238604572`,
+contrôlé) : `power` = **200 plat** (une trame transitoire à 231 au démarrage), cadence = celle de la
+démo, odomètre de la démo. Donc l'activité e-bike de l'epix LIT bien le champ instantané de notre
+0x10 — la « dérivation » est morte, et avec elle ma relecture du §30 : la fidélité des démo n'était
+pas un artefact, c'était une vraie lecture.
+
+Deux facteurs suspects vérifiés et écartés au passage :
+
+- **mode de marche (travel mode)** : la démo cycling `assistMode = 1..4` ne sort jamais sur l'air —
+  `AntBridge.mc:417` calcule le mode des pages LEV depuis `assistPercent` (jamais calculé), donc
+  TOUS nos bancs, démo comme réels, déclarent « assist off ». Le mode ne distingue rien. A corriger
+  un jour pour la véracité du LEV (le candidat RX2[9] du §24), pas pour la réception ;
+- **contenu des valeurs** : il reste suspect, mais indissociable du BLE dans les bancs posés.
+
+Le fait unifiant exact est donc : **mêmes canaux, même profil, mêmes pages structurales, valeurs
+lues fidèlement SANS flux BLE (H11), ignorées AVEC (H2, D-G, H6, H8, H9, H10)**. La réception
+antenne est prouvue bonne (cadence exacte même avec BLE, §29) ; c'est la charge radio BLE du bord
+qui doit être jugée seule.
+
+### Banc H12 (monté) : H11 + charge BLE seule
+
+DÉMO ON (modèle = simulation, pages identiques à H11 octet pour octet) MAIS connexion BLE FD6D
+active et notifications souscrites : le flux arrivant est ÉCARTÉ du modèle (garde dans
+`BleManager.onCharacteristicChanged`), seule la charge radio change par rapport à H11. Marque de
+contrôle : `APP h12 demo=true bridge=true` dans le journal + lignes `BLEK n=` (une toutes les 64
+notifications vues et écartées) prouvant que le flux circule sans toucher les pages. -d edgeexplore
+168 588 octets, md5 `1762565C545BBC56BE2AD8F77CF35495`, journal tronqué.
+
+Protocole : vélo SUR TENSION et appairé (pour que le BLE se connecte et notifie), pied d'atelier,
+pédalier non tourné suffit ; edge seul ; activité e-bike epix ~3 min.
+
+| résultat | conclusion |
+|---|---|
+| 200 W constants malgré le flux BLE qui défile | la charge radio est innocente — la cause est dans les VALEURS émises quand le vélo est vivant (dérive du contenu de nos pages, ou effet FD6D sur l'émission). Banc suivant : bissection champ par champ depuis la démo vers le contenu réel |
+| bruit/absence comme H10 | le flux BLE actif est la cause — correctif attaqué : réduire les souscriptions (8 caractéristiques notifiées, 4 utilisées) et mesurer |

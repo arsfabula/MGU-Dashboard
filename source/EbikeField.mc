@@ -23,7 +23,7 @@ class EbikeDataField extends WatchUi.DataField {
         //! H2 a montré que la config résolue sur l'appareil peut différer du
         //! build (le magasin de propriétés garde la valeur matérialisée au
         //! premier install). Cette ligne est le témoin du contraire.
-        System.println("APP h11 demo=" + EbikeConfig.isDemo() + " bridge=" + EbikeConfig.isBridgeEnabled());
+        System.println("APP h12 demo=" + EbikeConfig.isDemo() + " bridge=" + EbikeConfig.isBridgeEnabled());
         _model = model;
         _ble = ble;
         _demo = demo;
@@ -112,7 +112,13 @@ class EbikeDataField extends WatchUi.DataField {
             if (_demo == null) {
                 _demo = new DemoManager(_model);
             }
-            if (ble != null && ble.isActive()) {
+            if ($.BENCH_DEMO_BLE) {
+                //! Banc H12 : le BLE doit rester vivant en démo (charge radio
+                //! seule jugée ; le flux est écarté du modèle dans BleManager).
+                if (ble != null && !ble.isActive()) {
+                    ble.startScan();
+                }
+            } else if (ble != null && ble.isActive()) {
                 ble.stop();
             }
             //! Le pont survit au démo depuis la campagne ant-reception : le
@@ -129,6 +135,8 @@ class EbikeDataField extends WatchUi.DataField {
                     ble.setBridge(mb);
                 }
                 mb.start();
+            } else if (dbridge != null && ble != null && $.BENCH_DEMO_BLE) {
+                ble.setBridge(dbridge);
             }
         } else {
             _demo = null;
@@ -733,7 +741,18 @@ class EbikeField extends Application.AppBase {
         _model = model;
         if (EbikeConfig.isDemo()) {
             _demo = new DemoManager(model);
-            _ble = null;
+            if ($.BENCH_DEMO_BLE) {
+                //! Banc H12 : la démo tourne ET le BLE vit — le flux ne sera
+                //! pas appliqué au modèle (garde dans BleManager).
+                var ble = BleManager.getShared(model);
+                _ble = ble;
+                if (ble != null) {
+                    ble.startScan();
+                    startBridge(model, ble);
+                }
+            } else {
+                _ble = null;
+            }
         } else {
             //! getShared(), never new BleManager(): the GATT profiles are
             //! registered once per run of the app and the failure is contained.
@@ -790,7 +809,17 @@ class EbikeField extends Application.AppBase {
             //! registered profiles, so leaving demo mode does not register
             //! them a second time.
             var ble = _ble;
-            if (ble != null && ble.isActive()) {
+            if ($.BENCH_DEMO_BLE) {
+                //! Banc H12 : ne pas stopper, démarrer — voir la garde dans
+                //! BleManager, le flux reste hors du modèle.
+                if (ble == null) {
+                    ble = BleManager.getShared(model);
+                    _ble = ble;
+                }
+                if (ble != null && !ble.isActive()) {
+                    ble.startScan();
+                }
+            } else if (ble != null && ble.isActive()) {
                 ble.stop();
             }
             //! Le pont suit le même rule que _ensureMode : le banc H le veut
@@ -803,6 +832,8 @@ class EbikeField extends Application.AppBase {
                     ble.setBridge(mb);
                 }
                 mb.start();
+            } else if (dbridge != null && ble != null && $.BENCH_DEMO_BLE) {
+                ble.setBridge(dbridge);
             }
         } else {
             var ble = _ble;

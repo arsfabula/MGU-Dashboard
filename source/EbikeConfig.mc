@@ -30,6 +30,12 @@ const CFG_KEY_BRIDGE = "cfgBridge";
 //! et ne lit jamais le champ instantané 0x10. false = production.
 const FORCE_DEMO = true;
 
+//! Banc H12 (docs/HANDOFF-ANT-BRIDGE.md §31) : en démo, la connexion BLE du
+//! FD6D reste ACTIVE (radio + notifications qui défilent) mais le flux n'est
+//! PAS appliqué au modèle, qui garde l'état simulé de la démo. Les pages sont
+//! donc celles d'H11, seule la charge radio BLE change. false = production.
+const BENCH_DEMO_BLE = true;
+
 //! Settings access, two write paths one read path:
 //! 1. on-device settings menu (works on watches, never on an Edge Explore) ->
 //!    Application.Storage;
