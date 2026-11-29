@@ -1457,3 +1457,21 @@ consommation par la montre, pas dans l alimentation du modele. Residuels lies au
 sort a ~1 : debit de pompage 3-5/s vs ~1/s (fraicheur, pas echelle), et serie reelle bruitee (0 en roue
 libre) vs sinus doux - un filtre de la montre traitant differemment bruit et sinus resterait une
 hypothese de secours.
+
+### Correlation cadence de pompage / attenuation mesuree le 29/11 - banc H8 decide
+
+Comptees sur les compteurs sent= des journaux : H3 2,07/s, H5 2,12/s (un segment a 1,02/s) -
+tous fideles ; H6 en sortie reelle 11,6/s - rapport 0,25. Ratio de cadence ~5,5 vs facteur ~4 :
+correlation reelle. Mecanisme plausible : a 11,6/s le pont pousse chaque valeur INSTANTANEE du
+FD6D (creux de coup de pédale inclus) ; la montre voit ce flux complet alors que le journal HB n'en
+voit qu'un echantillon par 10 s - les pages 40-80 W de p= sont des instantanes, pas le profil du
+flux. A 2/s le demo emet des valeurs continues douces, toujours enregistrees fidelement. Un vrai
+capteur BP emet une valeur stable rafraichie lentement, jamais une valeur neuve a chaque trame.
+
+Architecture decidee pour H8 (d'accord avec l'utilisateur, variante B amelioree) :
+onCharacteristicChanged alimente un accumulateur {somme, compteur} sans array alloue ; le battement
+radio reste double source (les robustesses PUMP GAP/salves/re-essais sont preservees) mais la page
+de puissance ne consomme l'accumulateur qu'au-dela d'une fenetre de 1 s - entre les deux elle
+rediffuse la derniere moyenne. Sortie reelle niveau 0 attendue : rapport ~1 si le probleme etait le
+flux instantane (et le correctif de production est la), ~0,25 sinon. Ordre arrete : H7 (monte, teste
+l'etat 0/0) puis H8.
