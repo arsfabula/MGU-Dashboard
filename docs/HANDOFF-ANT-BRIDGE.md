@@ -1356,3 +1356,55 @@ rebrancher l'edge aussitôt. Table de jugement :
 |---|---|
 | la puissance réelle du modèle (rapport ~1) | le 0,16-0,32× des campagnes D-G était un artefact de leur instrumentation (TEST_WATTS posé sur un modèle réel) — le pont fonctionne en sortie réelle, on peut débrancher l'instrumentation |
 | encore ~0,25× de ce que la page porte | la source réelle est en cause : ce que le FD6D envoie au modèle déforme quelque chose que la montre voit via nos pages LEV/BP — le journal complet (w/mot/A/vitesse) dira quelle quantité |
+
+## 24. Banc H6 jugé : le problème est reproduit en configuration produit — et le journal dit pourquoi il est cherchable (2026-11-29, 12:49-12:50 UTC)
+
+Sortie réelle vélo sous tension, démo éteint, `TEST_WATTS=-1` : comportement produit pur.
+Observation de l'utilisateur : la puissance affichée sur l'edge est bien plus élevée que sur
+l'epix. Le `.FIT` `25235368453` (81 points) confirme : la montre enregistre **10-32 W** là où
+nos pages portaient **40-80 W** — rapport ≈ 0,25, le facteur des campagnes D-G est de retour,
+configuration propre. La cadence enregistrée suit la nôtre (73-95), les deux canaux sont
+appairés (`NOTRE PONT` ×4), les champs LEV sont là. Le fichier de l'edge : `25235368453` est
+l'activité epix, `25235489087` l'hôte edge.
+
+### Le fait nouveau, et c'est le plus important de la campagne
+
+Le journal de la sortie réelle montre l'**état réel du modèle nourri par le FD6D** :
+
+    HB t=47 … w=60 cad=88 mot=0  A=-
+    HB t=57 … w=80 cad=79 mot=0  A=-
+    HB t=88 … w=70 cad=74 mot=40 A=-
+
+- `A=-` : `assistPercent` **n'est jamais posée** — `BleManager` ne décode pas ce champ (le seul
+  injecteur de moteur dans le code est `Sigma.mc`, un autre protocole). Sur le FD6D,
+  `assistPercent` reste null et `motorPowerW` à 0.
+- Et nos constructeurs de pages écrivent le champ absent en **0 valide** (`AntPages` page 3,
+  commentaire « Un champ absent s'écrit 0 ») — pas en marqueur invalide.
+
+Le contraste avec les bancs fidèles est donc exactement là, plus nulle part ailleurs :
+H3/H4/H5 émettaient une assistance **valide** (20-100 %) et un moteur **valide**, la montre
+enregistrait watt pour watt ; la sortie réelle émet **assistance 0 et moteur 0**, la montre
+enregistre 0,25×. La chaîne d'élimination (transport, encodage, appairage, type d'activité,
+valeur d'assistance valide, vitesse) leave this single remaining difference.
+
+(Noté aussi au passage : un `ANT LEV FAIL open refused` suivi d'un OPEN au deuxième essai —
+le réessai fonctionne ; et l'activité de l'edge a redémarré en cours de route — trois
+instances dans le journal, isoler la session avant d'aligner.)
+
+### Banc H7 monté : le banc qui désigne le coupable
+
+Le démo rejoue la série sinus de H5 (fidèle) mais **pose le modèle dans l'état production** :
+`assistPercent = null` (donc page 3 à 0) et `motorPowerW = 0`, marque `APP h7`. Si la montre
+retombe à ~0,25× en intérieur vélo éteint, le déclencheur est formellement établi : ce sont
+les valeurs nulles/0 du LEV — et le correctif de production est désigné, soit nourrir le
+modèle (le FD6D envoie-t'il ces champs ? à vérifier dans son protocole), soit écrire le
+marqueur **invalide** plutôt que 0 dans les pages quand le champ est inconnu.
+
+Monte H7 : `-d edgeexplore` 167 100 octets, md5 `FAE1AE5EE612C04D1EC6030C9C926015`, journal
+tronqué. Compil `-t -l 2` propres sur les quatre appareils. Protocole : identique à H5
+(intérieur, vélo hors tension, ~3-4 min, appareils démarrés à moins d'une minute d'écart).
+
+| résultat du `.FIT` | conclusion |
+|---|---|
+| rapport ~1 comme H5 | les valeurs LEV nulles ne sont pas en cause : il resterait la magnitude des valeurs (40-80 vs 100-260) — banc suivant : sinus descendant à 40-80 |
+| rapport ~0,25 | coupable désigné : les pages LEV à assistance 0 / moteur 0. Corriger l'émission (marqueur invalide) et/ou nourrir le modèle depuis le FD6D si son protocole le permet |

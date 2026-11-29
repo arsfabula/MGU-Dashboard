@@ -23,7 +23,7 @@ class EbikeDataField extends WatchUi.DataField {
         //! H2 a montré que la config résolue sur l'appareil peut différer du
         //! build (le magasin de propriétés garde la valeur matérialisée au
         //! premier install). Cette ligne est le témoin du contraire.
-        System.println("APP h6 demo=" + EbikeConfig.isDemo() + " bridge=" + EbikeConfig.isBridgeEnabled());
+        System.println("APP h7 demo=" + EbikeConfig.isDemo() + " bridge=" + EbikeConfig.isBridgeEnabled());
         _model = model;
         _ble = ble;
         _demo = demo;

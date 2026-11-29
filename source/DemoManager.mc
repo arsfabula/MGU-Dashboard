@@ -43,26 +43,6 @@ class DemoManager {
             cadence = 115;
         }
 
-        //! Banc H4 (docs/HANDOFF-ANT-BRIDGE.md §20) : balayage triangulaire
-        //! d'assistance 20→100→20 sur 240 s. La fonction de transfert entre
-        //! la puissance émise et la puissance enregistrée au poignet ne se
-        //! mesure que si A varie — le banc H3 (A≈94-100) n'a rien retranché,
-        //! les sorties vélo réel (A 70-90) enregistraient 0,16-0,32×. Sans
-        //! bruit : la courbe doit rester lisible telle quelle dans le journal
-        //! et dans le .FIT. Au dépouillement, revenir à une assistance
-        //! plausible constante ou cyclique, sans exigence de balayage.
-        var phase = _tick % 240;
-        var frac = phase.toFloat() / 120.0;
-        if (frac > 1.0) {
-            frac = 2.0 - frac;
-        }
-        var assist = (20.0 + 80.0 * frac).toNumber();
-        // Motor (assist) power follows the rider's power AND the assist level:
-        // a 50 % level means the motor contributes about as much as the rider.
-        var motorPower = (power * (0.2 + 2.6 * frac) + _noise(20.0)).toNumber();
-        if (motorPower < 0) {
-            motorPower = 0;
-        }
         // Active assist mode cycles 1..4 over time (0 = off is not demoed).
         var assistMode = 1 + ((_tick / 20) % 4);
 
@@ -100,10 +80,16 @@ class DemoManager {
         model.connected = true;
         model.speedKmh = _speed;
         model.setPower(power);
-        model.motorPowerW = motorPower;
         model.cadenceRpm = cadence;
-        model.assistPercent = assist;
         model.assistMode = assistMode;
+        //! Banc H7 (docs/HANDOFF-ANT-BRIDGE.md §24) : reproduire l'ÉTAT du
+        //! modèle tel que le FD6D le laisse — assist jamais posée (la page 3
+        //! porte alors 0) et puissance moteur à 0 — avec la puissance sinus
+        //! connue du banc H5, fidèle. Si la montre retombe à ~0,25x, le
+        //! déclencheur est là et le correctif de production est désigné.
+        //! Au dépouillement : rétablir assistance et moteur simulés.
+        model.assistPercent = null;
+        model.motorPowerW = 0;
         model.batterySoc = _soc.toNumber();
         model.rangeKm = range;
         model.altitudeM = _altitudeM;
