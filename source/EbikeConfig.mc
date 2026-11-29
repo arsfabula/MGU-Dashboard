@@ -21,9 +21,9 @@ const CFG_KEY_METRIC_RANGE = "cfgMetricRange";
 const CFG_KEY_FTP = "cfgFtp";
 const CFG_KEY_BRIDGE = "cfgBridge";
 
-//! Bench H7 knob: demo ON again, to reproduce the H5 stream with the model
-//! state of production (assist never set, motor 0). Docs §24.
-const FORCE_DEMO = true;
+//! Bench H8 knob: product behavior again — real ride, level 0, with the held
+//! 1 s emission (docs/HANDOFF-ANT-BRIDGE.md §25).
+const FORCE_DEMO = false;
 
 //! Settings access, two write paths one read path:
 //! 1. on-device settings menu (works on watches, never on an Edge Explore) ->
@@ -154,7 +154,7 @@ function configPropertyNamesResolve(logger as Test.Logger) as Boolean {
     // detector: getValue() throws when settings.xml does not declare the key.
     // Reading through EbikeConfig also pins the defaults: an untouched install
     // must read the same on both paths.
-    Test.assertEqualMessage($.FORCE_DEMO, $.EbikeConfig.isDemo(), "isDemo follows the compile knob (bench H7: true; product: false)");
+    Test.assertEqualMessage($.FORCE_DEMO, $.EbikeConfig.isDemo(), "isDemo follows the compile knob (bench H8: false, product behavior)");
     Test.assertEqualMessage(true, $.EbikeConfig.isBridgeEnabled(), "bridge on by default (D5: the phone path is the only reachable one on an Edge)");
     Test.assertEqualMessage(true, $.EbikeConfig.showLabels(), "labels on by default");
     Test.assertEqualMessage(true, $.EbikeConfig.isMetricEnabled($.CFG_KEY_METRIC_ASSIST), "metrics on by default");

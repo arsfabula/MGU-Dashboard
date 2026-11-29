@@ -1475,3 +1475,43 @@ de puissance ne consomme l'accumulateur qu'au-dela d'une fenetre de 1 s - entre 
 rediffuse la derniere moyenne. Sortie reelle niveau 0 attendue : rapport ~1 si le probleme etait le
 flux instantane (et le correctif de production est la), ~0,25 sinon. Ordre arrete : H7 (monte, teste
 l'etat 0/0) puis H8.
+
+## 25. Banc H7 jugé : l'état « assistance 0 / moteur 0 » est innocente — restent cadence, nature du flux et magnitude (2026-11-29, 14:23-14:25 UTC)
+
+Monte H7 (md5 `FAE1AE5E…`, contrôle au journal `APP h7 demo=true bridge=true` unique, aucune
+redémarrage pendant l'essai). Le démo rejouait le sinus connu avec le modèle à l'état production :
+`mot=0 A=-` sur les 11 lignes HB (t=154 à 258 s de l'activité ; pompage mesuré 2,08/s).
+
+`.FIT` `25236375963` (65 points cadencés, épix ; `25236380757` = hôte edge). Alignement par
+cadence : décalage −190 s, **rapport cadence 0,99** (moyennes 81,6 vs 80,4), **rapport puissance
+médian 1,08** (min 0,82 max 1,20, n=7 ; moyennes 185,6 vs 195,1 W). Les pages du journal
+portaient la même chose (p= décodés : W=149-227, cohérents avec w=).
+
+**Verdict** : la montre enregistre watt pour watt même quand les pages LEV déclarent assistance 0 /
+moteur 0. L'hypothèse « état zéro » (§24) est écartée par son propre banc. Les différences
+restantes entre bancs fidèles (2/s) et sorties atténuées (11,6/s) sont au nombre de trois,
+désormais seules en lice :
+
+1. la **cadence de pompage** : 11,6/s en réel (chaque notification BLE pousse une page) vs ~2/s en démo ;
+2. la **nature du flux** : en réel nous poussons des instantanés bruités du pédalier (creux,
+   0 éventuels en fin de course) ; en démo un sinus doux. Le journal ne voit qu'un échantillon
+   par 10 s — le profil complet du flux, la montre le voit ;
+3. la **magnitude** : 40-80 W réels vs 133-252 W de démo.
+
+### Banc H8 : l'émission tenue à 1 s (d'accord utilisateur, section 24) — test des points 1 et 2, et correctif de production candidat
+
+Architecture implémentée : la page de puissance n'émet plus l'instantané du modèle mais la moyenne
+glissante déjà calculée par `EbikeData.setPower` (`powerW3s`, alimentée par RX1 comme par la démo),
+** rafraîchie au plus une fois par seconde** (`EMIT_AVG_MS = 1000`) et tenue entre les rafraîchissements
+— exactement ce que fait un vrai capteur BP : une valeur stable rafraîchie lentement, rediffusée
+telle quelle. Le battement radio garde ses DEUX sources (robustesses PUMP GAP/salves/ré-essais
+intactes) ; le compteur d'événements continue de progresser, seule la VALEUR est tenue. Le
+marqueur périmé (gate) est préservé : fresh=false ⇒ plus de valeur tenue, page invalide.
+
+Test : **sortie réelle au niveau 0**, comportement produit (`FORCE_DEMO=false`), même protocole
+qu'H6. Si le problème venait du flux (points 1 et 2), le rapport remonte à ~1 et le lissage
+devient le correctif de production. S'il reste ~0,25, il ne reste que la magnitude (point 3) —
+banc indoor suivant : sinus descendant 40-80 W pour l'isoler sans le vélo.
+
+Monte H8 : `167 644` octets, md5 `5BA89BF9C28DBF13D551C4416CE6FD68`, journal tronqué. Compil `-t -l 2` propres sur les
+quatre appareils. Marque de contrôle attendue : `APP h8 demo=false bridge=true`.

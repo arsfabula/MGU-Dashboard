@@ -36,6 +36,13 @@ import Toybox.Test;
 // n'est plus une intégration (démarrage, réveil), c'est un trou.
 const CUM_MAX_STEP_MS = 5000;
 
+//! Banc H8 (docs/HANDOFF-ANT-BRIDGE.md §25) : période minimale de
+//! rafraîchissement de la puissance ÉMISE. Un vrai capteur BP tient une
+//! valeur stable et la rediffuse ; nous poussions chaque instantané du vélo
+//! à chaque trame BLE (11,6/s mesurés) — seul format qui reste suspect après
+//! H7. Entre deux rafraîchissements, c'est la dernière moyenne qui part.
+const EMIT_AVG_MS = 1000;
+
 class AntBridge {
     private var _model as EbikeData;
     private var _bp as AntChannel? = null;
@@ -51,6 +58,8 @@ class AntBridge {
     private var _bpEvent = 0 as Number;
     private var _cumJoules = 0 as Number;
     private var _lastCumMs = 0 as Number;
+    private var _heldW as Number? = null;
+    private var _heldWSinceMs = 0 as Number;
 
     public function initialize(model as EbikeData) {
         _model = model;
@@ -245,6 +254,26 @@ class AntBridge {
         return value;
     }
 
+    //! Banc H8 (§25) : la puissance émise est TENUE, rafraîchie au plus tous
+    //! les $.EMIT_AVG_MS. Pure et en tableau pour être testable : rend
+    //! [valeur tenue, horodatage de son dernier rafraîchissement].
+    //! - périmée (fresh=false) : on oublie la tenue, la page portera l'invalide ;
+    //! - fenêtre non écoulée : on garde la dernière valeur, comme un vrai capteur ;
+    //! - fenêtre écoulée et moyenne disponible (le modèle calcule déjà sa
+    //!   moyenne glissante powerW3s) : on l'adopte et on rehorodate.
+    public static function heldPower(held as Number?, heldMs as Number, now as Number, fresh as Boolean, avg as Number?) as Array {
+        if (!fresh) {
+            return [null, 0];
+        }
+        if (held != null && now - heldMs < $.EMIT_AVG_MS) {
+            return [held, heldMs];
+        }
+        if (avg == null) {
+            return [held, heldMs];
+        }
+        return [avg, now];
+    }
+
     //! Mise en forme de la ligne d'état (voir _heartbeat) — pure, parce que
     //! c'est elle qui sera relue ligne à ligne contre le .FIT de la montre.
     //! « - » est un jamais-reçu, distinct d'un 0 que le vélo a réellement dit.
@@ -401,6 +430,10 @@ class AntBridge {
     //! Page principale Bicycle Power : la puissance « pédalier » du modèle
     //! (powerW, pas motorPowerW — Table 8-1 parle de la force appliquée aux
     //! pédales), la cadence, et notre cumul intégré depuis le dernier pas.
+    //! Depuis le banc H8 (§25) la puissance émise est la moyenne glissante du
+    //! modèle (powerW3s), tenue au moins $.EMIT_AVG_MS : un vrai capteur tient
+    //! une valeur stable, il ne pousse pas l'instantané de chaque trame. La
+    //! display et le FIT gardent l'instantané (EbikeData.powerW).
     //! En banc ($.TEST_WATTS ≥ 0) le wattage posé est la constante du
     //! banc, et le cumul s'intègre dessus : la page reste cohérente d'elle-même,
     //! c'est ce qu'on demande à un capteur réel.
@@ -413,8 +446,11 @@ class AntBridge {
             dt = 0;
         }
         var fresh = isFresh();
-        var watts = $.AntBridge.benchWatts($.AntBridge.gate(_model.powerW, fresh),
-                                          $.TEST_WATTS);
+        var held = $.AntBridge.heldPower(_heldW, _heldWSinceMs, now, fresh,
+                                         _model.powerW3s);
+        _heldW = held[0] as Number?;
+        _heldWSinceMs = held[1] as Number;
+        var watts = $.AntBridge.benchWatts(_heldW, $.TEST_WATTS);
         _cumJoules = $.AntBridge.advanceCum(_cumJoules, watts, dt);
         var cadence = $.AntBridge.gate(_model.cadenceRpm, fresh);
         _bpEvent = (_bpEvent + 1) % 128;
@@ -459,6 +495,27 @@ function benchWattsTest(logger as Test.Logger) as Boolean {
     Test.assertEqualMessage(0, $.AntBridge.benchWatts(40, 0), "a constant 0 W is a constant, not off");
     Test.assertEqualMessage(40, $.AntBridge.benchWatts(40, -1), "-1 is off, and is not a wattage");
     Test.assertEqualMessage(true, $.AntBridge.benchWatts(null, -1) == null, "off, a stale value is still dropped");
+    return true;
+}
+
+(:test)
+function heldPowerTest(logger as Test.Logger) as Boolean {
+    // Banc H8 (docs/HANDOFF-ANT-BRIDGE.md §25) : la puissance emise est TENUE,
+    // rafraichie au plus tous les $.EMIT_AVG_MS - le format d'un vrai capteur.
+    var r = $.AntBridge.heldPower(null, 0, 1000, true, 170);
+    Test.assertEqualMessage(170, r[0], "the first moving average is adopted");
+    Test.assertEqualMessage(1000, r[1], "and stamped with this beat");
+    var r2 = $.AntBridge.heldPower(170, 1000, 1600, true, 90);
+    Test.assertEqualMessage(170, r2[0], "the held value wins until the window elapses");
+    Test.assertEqualMessage(1000, r2[1], "its stamp does not move");
+    var r3 = $.AntBridge.heldPower(170, 1000, 2000, true, 90);
+    Test.assertEqualMessage(90, r3[0], "past the window the new average takes over");
+    Test.assertEqualMessage(2000, r3[1], "and is stamped");
+    var r4 = $.AntBridge.heldPower(170, 1000, 3000, true, null);
+    Test.assertEqualMessage(170, r4[0], "no fresh average keeps holding the last one");
+    var r5 = $.AntBridge.heldPower(170, 1000, 4000, false, 120);
+    Test.assertEqualMessage(true, r5[0] == null, "stale data drops the held value - the page goes invalid");
+    Test.assertEqualMessage(0, r5[1], "and the hold resets");
     return true;
 }
 
