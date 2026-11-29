@@ -1427,3 +1427,20 @@ tronqué. Compil `-t -l 2` propres sur les quatre appareils. Protocole : identiq
 |---|---|
 | rapport ~1 comme H5 | les valeurs LEV nulles ne sont pas en cause : il resterait la magnitude des valeurs (40-80 vs 100-260) — banc suivant : sinus descendant à 40-80 |
 | rapport ~0,25 | coupable désigné : la déclaration LEV « assistance 0 / moteur 0 » (état niveau 0 du vélo, émise telle quelle). Chercher le correctif côté émission — et vérifier ce que le FD6D envoie aux niveaux 1-4, car nos pages affirmeraient alors un faux 0 |
+
+### Point produit vérifié dans le code le 29/11 : le % d'assistance LEV n'est pas calculé
+
+Question de l'utilisateur : le rapport (%) d'assistance requis par LEV est-il calculé ? **Non** —
+et justement le spec ne le demande pas : LEV 1.1 §5.6 (Table 5-10), page 3, « all fields in this
+message are required, **with the exception of % assist** », valeur spéciale 0xFF = inconnu. État
+du code :
+- le niveau 0-4 est décodé (RX7 `parseAssist` → `assistMode`, affiché + FIT) et la puissance
+  moteur aussi (RX2 [0:2] → `motorPowerW`, affichée) — ce sont bien les fonctions vues à l'écran ;
+- mais `assistPercent`, le champ qui alimente la page 3 (`AntBridge._levTick`), **n'est jamais
+  posé par le chemin FD6D** — d'où A=- et 0 écrit en page 3 sur toutes les sorties réelles, et
+  travel mode figé à 000 « assist coupée » même quand le moteur aide ;
+- le % est pourtant **déjà sur le fil** : RX2 byte [9] « MotorAssistance u8 % » (observé
+  0..76 %, documenté dans le commentaire de `parseMotor`, loggé raw sans injection). Correctif
+  produit candidat pour les niveaux 1-4 : `model.assistPercent = d[9]` + travel mode dérivé.
+  Au niveau 0 ce champ vaut 0 — la sortie H6 restait donc vraie et conforme ; ne change rien au
+  banc H7.
