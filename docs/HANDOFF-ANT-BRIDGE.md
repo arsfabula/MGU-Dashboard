@@ -1367,6 +1367,16 @@ configuration propre. La cadence enregistrée suit la nôtre (73-95), les deux c
 appairés (`NOTRE PONT` ×4), les champs LEV sont là. Le fichier de l'edge : `25235368453` est
 l'activité epix, `25235489087` l'hôte edge.
 
+**Contexte donné par l'utilisateur après coup :** le vélo a 5 niveaux d'assistance (0 à 4) et la
+sortie H6 a été faite **au niveau 0** — vélo sous tension, moteur non engagé ; c'est ce mode qui
+permet au FD6D de mesurer et transmettre la puissance au pédalier. Donc « assistance 0 %,
+moteur 0 W » sur nos pages était **exact et correct** pour cette sortie. Cela reformule
+l'hypothèse : le 0 émis n'est pas une erreur d'encodage à corriger par un marqueur invalide,
+c'est la description fidèle de l'état du vélo. La question devient : **la montre réagit-elle aux
+pages LEV (assistance 0 / moteur 0) dans la façon dont elle consomme la puissance BP ?**
+(Note produit distincte : `assistPercent` n'est jamais posée par `BleManager`, donc aux niveaux
+1-4 nos pages affirmeraient un faux 0 — à traiter quand le protocole FD6D sera vérifié.)
+
 ### Le fait nouveau, et c'est le plus important de la campagne
 
 Le journal de la sortie réelle montre l'**état réel du modèle nourri par le FD6D** :
@@ -1379,13 +1389,20 @@ Le journal de la sortie réelle montre l'**état réel du modèle nourri par le 
   injecteur de moteur dans le code est `Sigma.mc`, un autre protocole). Sur le FD6D,
   `assistPercent` reste null et `motorPowerW` à 0.
 - Et nos constructeurs de pages écrivent le champ absent en **0 valide** (`AntPages` page 3,
-  commentaire « Un champ absent s'écrit 0 ») — pas en marqueur invalide.
+  commentaire « Un champ absent s'écrit 0 ») — pas en marqueur invalide. **Précision de
+  l'utilisateur : la sortie H6 a été faite au niveau d'assistance 0 du vélo** (5 niveaux, 0 à 4 ;
+  à 0 le vélo est sous tension sans assistance moteur, et c'est ce mode qui permet au FD6D de
+  mesurer et transmettre la puissance au pédalier). Donc l'état « assistance 0 %, moteur 0 W »
+  était **normal et correct** : nos pages disaient vrai. L'hypothèse n'est pas un bug
+  d'encodage — c'est que **la montre réagit à ce que déclarent les pages LEV** dans sa façon de
+  consommer la puissance BP.
 
 Le contraste avec les bancs fidèles est donc exactement là, plus nulle part ailleurs :
-H3/H4/H5 émettaient une assistance **valide** (20-100 %) et un moteur **valide**, la montre
-enregistrait watt pour watt ; la sortie réelle émet **assistance 0 et moteur 0**, la montre
-enregistre 0,25×. La chaîne d'élimination (transport, encodage, appairage, type d'activité,
-valeur d'assistance valide, vitesse) leave this single remaining difference.
+H3/H4/H5 émettaient une assistance **valide non nulle** (20-100 %) et un moteur **valide**, la
+montre enregistrait watt pour watt ; la sortie réelle émet **assistance 0 et moteur 0** — ce qui,
+au niveau 0, est vrai — et la montre enregistre 0,25×. La chaîne d'élimination (transport,
+encodage, appairage, type d'activité, valeur d'assistance valide, vitesse) laisse cette seule
+différence restante.
 
 (Noté aussi au passage : un `ANT LEV FAIL open refused` suivi d'un OPEN au deuxième essai —
 le réessai fonctionne ; et l'activité de l'edge a redémarré en cours de route — trois
@@ -1395,10 +1412,12 @@ instances dans le journal, isoler la session avant d'aligner.)
 
 Le démo rejoue la série sinus de H5 (fidèle) mais **pose le modèle dans l'état production** :
 `assistPercent = null` (donc page 3 à 0) et `motorPowerW = 0`, marque `APP h7`. Si la montre
-retombe à ~0,25× en intérieur vélo éteint, le déclencheur est formellement établi : ce sont
-les valeurs nulles/0 du LEV — et le correctif de production est désigné, soit nourrir le
-modèle (le FD6D envoie-t'il ces champs ? à vérifier dans son protocole), soit écrire le
-marqueur **invalide** plutôt que 0 dans les pages quand le champ est inconnu.
+retombe à ~0,25× en intérieur vélo éteint, le déclencheur est formellement établi : la montre
+traite différemment la puissance BP quand les pages LEV déclarent **assistance 0 / moteur 0** —
+le niveau 0 du vélo, précisément le mode où l'utilisateur roule pour mesurer la puissance au
+pédalier, donc LE cas produit à corriger. Le correctif n'est PAS un marqueur invalide à la place
+du 0 : au niveau 0 le 0 est vrai. Il faudra chercher du côté de ce que la montre attend (pages
+d'état LEV moins bavardes ? autre présentation du même état ?) — H7 d'abord, correctif ensuite.
 
 Monte H7 : `-d edgeexplore` 167 100 octets, md5 `FAE1AE5EE612C04D1EC6030C9C926015`, journal
 tronqué. Compil `-t -l 2` propres sur les quatre appareils. Protocole : identique à H5
@@ -1407,4 +1426,4 @@ tronqué. Compil `-t -l 2` propres sur les quatre appareils. Protocole : identiq
 | résultat du `.FIT` | conclusion |
 |---|---|
 | rapport ~1 comme H5 | les valeurs LEV nulles ne sont pas en cause : il resterait la magnitude des valeurs (40-80 vs 100-260) — banc suivant : sinus descendant à 40-80 |
-| rapport ~0,25 | coupable désigné : les pages LEV à assistance 0 / moteur 0. Corriger l'émission (marqueur invalide) et/ou nourrir le modèle depuis le FD6D si son protocole le permet |
+| rapport ~0,25 | coupable désigné : la déclaration LEV « assistance 0 / moteur 0 » (état niveau 0 du vélo, émise telle quelle). Chercher le correctif côté émission — et vérifier ce que le FD6D envoie aux niveaux 1-4, car nos pages affirmeraient alors un faux 0 |
