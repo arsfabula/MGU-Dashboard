@@ -1555,3 +1555,46 @@ BLE actif par la traction du pédalier — seul H7 diffère par le vélo éteint
 
 Monte H9 : `-d edgeexplore` 167 644 octets, md5 `9C9C450A8A2A1774E7300B5A42203F0D`, journal tronqué. Marque de contrôle :
 `APP h9 demo=false bridge=true`.
+
+## 27. Banc H9 jugé : quand le vélo est sous tension, la montre n'enregistre PAS nos octets — un autre émetteur parle (2026-11-29, 16:49-16:53 UTC, intérieur)
+
+Monte H9 (md5 `9C9C450A…`, contrôle `APP h9 demo=false bridge=true` propre, deux instances de
+jurnal sans perte de session). Protocole : vélo sous tension sur pied d'atelier, appairé,
+TEST_WATTS=200 — nos pages portaient **200 W constants dans les trois phases** (vérifié octet par
+octet : `c8.00` sur chaque `p=`), cadence réelle émise (0, puis 38/55/54).
+
+L'epix, lui :
+
+- pédalier arrêté : puissance **incohérente** — 69, 0, 156, 1, 72, 169, 39, 1, 180, 199, 258…
+  (jamais 200, jamais plat) ;
+- pédalier tourné (~47 rpm) : puissance **stabilisée 30-58 W** — qui est la puissance RÉELLE de
+  l'utilisateur sur le banc d'atelier, pas nos 200 W ;
+- cadence : la nôtre (rapport 1,10, corr 0,98) — le canal vit, c'est la puissance qui ment.
+
+**Aucune valeur enregistrée ne vient de nos pages.** La loi « BLE actif → 0,2× » se relit donc
+autrement : ce n'est pas notre signal atténué, c'est **une autre source que la nôtre** que la
+montre enregistre quand le vélo est sous tension. Et la campagne avait déjà vu cette trace sans la
+nommer : avec les numéros par défaut 252/253, un « troisième émetteur » tenait rd = rf à 4,05/s
+(§16, note de fabrique du choix 4661) ; H9 montre que sur 4661 aussi, `rd` s'envole dès que le
+vélo est sous tension (405 pages BP, 625 LEV) — la borne `rd` mélange les ack de la montre et les
+pages d'autrui, elle ne tranche pas. L'hypothèse qui explique TOUT (le 0,16-0,32 des sorties, le
+0,22 de H8, le ~35 W honnête de l'atelier, le bruit de l'arrêt, et la fidélité parfaite de tous
+les bancs vélo éteint) : **le système ANT+ propre du FD6D occupe la même identité (numéro 4661,
+types 11 et 20) que la nôtre** ; la montre, qui voit deux maîtres sur le même triplet, enregistre
+celui du vélo. Les 0,2-0,3× étaient la puissance réelle (pulsée, moyenne basse) mesurée par le
+vélo lui-même, jamais nos watts.
+
+### Banc H10 : juger la collision d'identité
+
+Même monte, même TEST_WATTS=200, mais **numéro d'appareil 5101** (BP et LEV, identité commune
+conservée — cf. le système natif 19847 de §16). Protocole identique à H9 : pied d'atelier, arrêt
+~1 min, pédalier tourné ~2 min.
+
+| résultat de l'epix | conclusion |
+|---|---|
+| ~200 W stables | collision prouvée : l'ANT+ du vélo tient 4661 comme nous. Le correctif de production est le numéro unique — et le problème de transmission n'en est plus un |
+| toujours bruit/35 W | la collision d'identité est morte ; retour à la coexistence radio BLE/ANT comme coupable, attacke suivante : réduire les souscriptions BLE (8 caractéristiques notifiées, 4 utilisées) |
+
+Monte H10 : `-d edgeexplore` 167 644 octets, md5 `9D846BFEDECB91AA2C683DC63202F217`, journal tronqué. Marque de contrôle :
+`APP h10 demo=false bridge=true`. Sur l'epix, deux appareils e-bike peuvent apparaître (le nôtre
+5101, celui du vélo) — le noter si l'écran de jauge le montre.

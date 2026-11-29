@@ -36,8 +36,14 @@ import Toybox.Test;
 // l'identifiant ANT reste distinct parce que le type d'appareil diffère. Le
 // nombre lui-même reste une valeur fixe et libre ; sa règle de fabrique (fixe,
 // ou dérivé d'un identifiant d'appareil) se tranche à la publication.
-const NUMBER_BP = 4661;
-const NUMBER_LEV = 4661;
+//! Banc H10 (docs/HANDOFF-ANT-BRIDGE.md §27) : 4661 est le numéro que la
+//! sortie n° 2 s'était vu attribuer sans conflit CONNU. Le banc H9 (même
+//! protocole, vélo sur pied d'atelier) prouve qu'un autre émetteur parle soit
+//! notre identité soit la montre n'écoute pas nos octets : une valeur posée
+//! constante de 200 W n'apparaît jamais à l'enregistrement quand le vélo est
+//! sous tension. Numéro de banc totalement libre, identité commune conservée.
+const NUMBER_BP = 5101;
+const NUMBER_LEV = 5101;
 const TYPE_BP = 11;
 const TYPE_LEV = 20;
 
@@ -550,8 +556,8 @@ function levBatteryStatePageTest(logger as Test.Logger) as Boolean {
 function profileIdentityTest(logger as Test.Logger) as Boolean {
     // Constants compared to the spec values, never to each other: they fail
     // the day someone edits a constant, which is exactly the point.
-    Test.assertEqualMessage(4661, $.NUMBER_BP, "Bicycle Power device number, not the profile default");
-    Test.assertEqualMessage(4661, $.NUMBER_LEV, "LEV device number, not the profile default");
+    Test.assertEqualMessage(5101, $.NUMBER_BP, "Bicycle Power device number, not the profile default (bench H10)");
+    Test.assertEqualMessage(5101, $.NUMBER_LEV, "LEV device number, not the profile default (bench H10)");
     // Ce que la campagne du 2026-11-27 a mesuré, et qui a fait réviser D6 : avec
     // 252/253, les numéros par défaut des profils, un tiers émetteur est sur NOS
     // canaux — rd = n et rf = n à 4,05 trames/s, soit une page reçue pour chaque
