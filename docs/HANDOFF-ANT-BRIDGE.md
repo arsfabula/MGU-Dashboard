@@ -1668,3 +1668,61 @@ Monte inchangée (5101, TEST_WATTS=200). Protocole, sur l'epix EN COURS d'activi
 
 Journal de la monte en place : md5 `9D846BFEDECB91AA2C683DC63202F217`, marque `APP h10` (inchangée,
 aucun portage nécessaire).
+
+### §28 RECTIFIÉ le jour même — conclusion retirée sur correction de l'utilisateur
+
+Trois faits que j'aurais dû connaître et que le fichier confirme rétrospectivement :
+
+1. le champ MGU Dash tourne dès l'allumage de l'edge, sans lien avec une activité — l'enregistrement
+   .FIT de l'edge et le journal décalent pour cette raison ;
+2. l'epix cherche et connecte les capteurs en permanence ; à 17:16:15 notre canal était ouvert et
+   émettait ses 200 W depuis déjà ~1 min (le `TRY dn=5101` l'atteste) ;
+3. **l'entrée « anonyme » de la table device_info, c'est NOUS** : elle porte `device_index=3`, le même
+   index que l'entrée 5101 qui la remplace 6 s plus tard. La montre déclare le canal dès qu'elle le
+   reconnaît, puis le complète à réception de notre page produit — nos pages 0x50/0x51 ne tournent que
+   tous les 121 trames (~1 min), d'où le trou. Le fichier H9 montre le même motif (produit connu à
+   16:49:25, série 4661 complétée à 16:50:38). Aucun second émetteur nulle part.
+
+Retirées donc : l'émission ANT+ propre du FD6D, la preuve des watts « avant nos pages », la relecture
+de toute la campagne. Rétablie : la loi du §26 (avec BLE actif → la puissance enregistrée n'est pas
+la nôtre ; sans BLE → fidélité ~1,0), qui reste le fait central.
+
+## 29. H10, lecture correcte : la montre reçoit nos pages mais n'y prend pas la puissance
+
+H10 reste acquis tel quel : identité unique (5101), comportement inchangé → collision d'identité morte,
+définitivement.
+
+Ce que le couple journal + .FIT montre, sans hypothèse :
+
+- nos pages étaient reçues INTACTES pendant tout l'essai : la cadence enregistrée colle à la nôtre
+  (corr 0,995, jusque dans le flux pulsé), notre LEV est déclaré et son `ebike_battery_level` coule
+  dans les enregistrements — une perte radio (coexistence) ne peut pas expliquer la puissance, elle
+  aurait abîmé la cadence aussi ;
+- et pourtant le champ `power` de la montre n'est jamais nos octets : à l'arrêt, du bruit (1, 98,
+  149, 200, 337…) là où chaque page portait `c8.00` ; en pédalant, ~35 W là où chaque page portait
+  200 ;
+- dans les bancs vélo éteint, le même champ `power` reproduisait nos octets au point près.
+
+Donc, sur un vélo sous tension, la montre LIT nos pages et ne prend pas notre puissance : le champ
+`power` d'une activité e-bike vient d'ailleurs. Ce qui distingue les deux contextes du point de vue de
+la montre n'est pas la radio, c'est la richesse de l'état e-bike : avec le vélo vivant, nos pages LEV
+portent batterie, vitesse et odomètre réels ; dans les bancs, notre LEV était statique et vide — et
+c'est exactement là que la montre retombait sur notre 0x10. Une activité « vélo » ordinaire, elle,
+devrait lire le profil Bicycle Power sans modèle e-bike.
+
+### Banc H11 : juger la chaîne de puissance de la montre, sans rien re-monter
+
+Monte inchangée (5101, TEST_WATTS=200). Un seul passage, deux activités sur l'epix, même banc :
+
+1. activité **cyclisme classique** (pas e-bike), capteurs comme actuellement : ~1 min sans toucher le
+   pédalier, ~2 min en le tournant ;
+2. STOP, puis activité **e-bike** en oubliant au préalable notre capteur **LEV** de l'epix (ne garder
+   que le capteur de puissance 5101) : mêmes 3 min.
+
+| observation | conclusion |
+|---|---|
+| ~200 W dans l'activité ordinaire | la réception et notre page 0x10 sont sains en usage vélo ; c'est le modèle e-bike de la montre qui dérive le `power` d'autre chose. Piste produit : ne pas émettre de LEV (ou l'appairage à éviter), ou documenter l'activité ordinaire comme mode d'emploi |
+| bruit/35 W aussi en ordinaire | la chaîne Bicycle Power elle-même n'est lue que quand le vélo est éteint — hypothèse à reprendre de zéro, attaques : pages LEV réduites au strict minimum, souscriptions BLE à 4 |
+| e-bike sans LEV : ~200 W | la richesse LEV est bien le déclencheur du recalcul ; correctif produit = émettre un LEV minimal ou guider l'appairage |
+
+Rien à changer au code pour ce banc ; la monte en place (md5 `9D846BFE…`, marque `APP h10`) suffit.
