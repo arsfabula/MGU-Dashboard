@@ -23,7 +23,12 @@ const CFG_KEY_BRIDGE = "cfgBridge";
 
 //! Bench H8 knob: product behavior again — real ride, level 0, with the held
 //! 1 s emission (docs/HANDOFF-ANT-BRIDGE.md §25).
-const FORCE_DEMO = false;
+//! Banc H11 (docs/HANDOFF-ANT-BRIDGE.md §29) : démo REMONTÉE avec TEST_WATTS=200
+//! constant. La démo émet vitesse/cadence/batterie simulées cohérentes entre
+//! elles, mais des watts qui contredisent cette vitesse. Si la montre enregistre
+//! la courbe de vitesse et non les 200 W, son profil e-bike DERIVE la puissance
+//! et ne lit jamais le champ instantané 0x10. false = production.
+const FORCE_DEMO = true;
 
 //! Settings access, two write paths one read path:
 //! 1. on-device settings menu (works on watches, never on an Edge Explore) ->

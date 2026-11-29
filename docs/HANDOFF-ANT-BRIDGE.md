@@ -1726,3 +1726,36 @@ Monte inchangée (5101, TEST_WATTS=200). Un seul passage, deux activités sur l'
 | e-bike sans LEV : ~200 W | la richesse LEV est bien le déclencheur du recalcul ; correctif produit = émettre un LEV minimal ou guider l'appairage |
 
 Rien à changer au code pour ce banc ; la monte en place (md5 `9D846BFE…`, marque `APP h10`) suffit.
+
+## 30. L'objection de l'utilisateur ferme la boucle : la démo n'a jamais été discriminante (2026-11-29)
+
+« Ça n'explique pas pourquoi l'epix enregistre correctement quand l'edge est en démo. » Vérifié, et
+l'objection est juste sur deux terrains :
+
+1. le .FIT de H7 (fidèle) porte `ebike_battery_level` et `ebike_travel_range` comme celui de H10 :
+   la montre était en contexte e-bike dans les deux cas — la présence du LEV n'est donc pas ce qui
+   distingue les bancs (l'hypothèse « LEV riche » du §29 est morte) ;
+2. `DemoManager.mc:34` : `power = 80 + vitesse × 6,5 ± 25` — le mode démo FABRIQUE ses watts depuis
+   sa vitesse simulée. Une montre qui dériverait la puissance depuis l'état e-bike reproduirait donc
+   exactement la courbe émise : la fidélité ~1,0 des bancs démo n'a jamais prouvé la lecture de notre
+   champ de puissance. Elle était une coïncidence de construction.
+
+Relue ainsi, la campagne est cohérente SANS capteur fantôme : H8 corr 0,97 car en sortie réelle la
+vitesse suit la puissance (dérivée depuis la vitesse, même forme, facteur du modèle interne 0,2) ;
+les 100 W constants de D-G n'apparaissent jamais car le champ 0x10 n'entre pas dans ce calcul ; H10
+~35 W en pédalant = l'estimation depuis la vitesse de la roue sur le pied d'atelier ; le bruit à
+l'arrêt = entrées nulles au démarrage d'activité. Ce qui RESTRE la loi « BLE présent → 0,2× » sans
+la contredire : dans les bancs démo, la dérive interne de la montre suivait notre vitesse simulée
+et imitait nos watts.
+
+### Banc H11 (monté) : démo remontée + 200 W constants — trancher intérieur, sans vélo
+
+FORCE_DEMO=true + TEST_WATTS=200 : pages BP à 200 W CONSTANTS qui contredisent la vitesse simulée
+de la démo (3-45 km/h), LEV et cadence de la démo. -d edgeexplore 167 644 octets,
+md5 `02D7994D47C980DE5F467AD0D7EBAD38`, marque `APP h11 demo=true bridge=true`, journal tronqué.
+Edge seul suffit (vélo éteint bienvenu), activité e-bike sur l'epix ~3 min.
+
+| enregistre | conclusion |
+|---|---|
+| courbe 100-370 W qui suit la vitesse simulée, jamais 200 | l'activité e-bike de la montre DERIVE la puissance et ne lit jamais le champ instantané : la chaîne de réception n'a jamais été en cause, le produit se conçoit autour de ce fait (profil classique + notre capteur de puissance, ou émettre ce que le profil e-bike sait lire) |
+| 200 W constants | elle lit bien notre champ ; retour total à la loi BLE, attaque : souscriptions BLE réduites |
