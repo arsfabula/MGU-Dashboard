@@ -1444,3 +1444,16 @@ du code :
   produit candidat pour les niveaux 1-4 : `model.assistPercent = d[9]` + travel mode dérivé.
   Au niveau 0 ce champ vaut 0 — la sortie H6 restait donc vraie et conforme ; ne change rien au
   banc H7.
+
+### Hypothese d architecture testee et ecartee le 29/11 : pilotage onCharacteristicChanged vs onUpdate
+
+Question de l utilisateur : la difference demo/FD6D n est-elle pas la cadence (modeles nourris par
+onCharacteristicChanged d un cote, onUpdate de l autre) ? L architecture est bien cela (BleManager.mc
+276-298 + AntBridge.onBleFrame ~5,75/s vs DemoManager pilote par onUpdate, pont pompet par onIdleBeat
+~1/s) - mais elle est EN AMONT du point de rupture, et le journal H6 l innocente : les octets p=
+(pageHex(ch.lastPage()), ce qui est remis a la pile radio) portaient W=40-80 et cadence 73-87 sur la
+session active, et l epix a enregistre 10-32 avec cette meme cadence. L attenuation est donc dans la
+consommation par la montre, pas dans l alimentation du modele. Residuels lies au timing a garder si H7
+sort a ~1 : debit de pompage 3-5/s vs ~1/s (fraicheur, pas echelle), et serie reelle bruitee (0 en roue
+libre) vs sinus doux - un filtre de la montre traitant differemment bruit et sinus resterait une
+hypothese de secours.
