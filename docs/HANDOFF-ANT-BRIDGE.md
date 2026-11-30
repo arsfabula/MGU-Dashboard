@@ -1920,3 +1920,42 @@ différence est l'état radio de l'edge. Deux hypothèques survivent, séparable
   API, d'où le test B pour vérifier si un lien sans aucun trafic suffit vraiment.
 - **B. Compléter l'échelle 8→4→0** : `FD6D_SUBSCRIBE=[]` (lien ouvert, zéro CCCD, zéro notification
   possible). Le H13 lien inactif le suggère déjà fortement ; à ne monter que si A n'a pas tranché.
+
+## 35. Découverte majeure : la radio est innocente — le bruit dépend du PROFIL d'activité de la montre (2026-11-30, 15:32-15:35 heure montre)
+
+Montage inchangé (H13, md5 `A9E4E648…`, 4 souscriptions), deux activités dans la même fenêtre,
+champ edge continu (une seule session `APP…t=190`, journal intact 3 862 o). Le FD6D était connecté
+(`BLE UP`, puis `age` 25→78 s : lien ouvert, zéro notification — vélo non pédalé), pages `c8.00`=200
+sur tous les HB dont t=137/157/190 qui tombent dans la fenêtre du second test.
+
+- **Test bis, profil « Cyclisme » classique** — .FIT `25246394924`, sport=2/0 (cycling/generic) :
+  33 points, 11/33 dans 195-205, min 74 max 560, retour à 200/199 exact par intermittence. Bruit.
+- **Test ter, profil « Vélo électrique »** — .FIT `25246395282`, sport=2/28 (**cycling/e_bike_fitness**) :
+  51 points, **43/51 dans 195-205, 40 secondes consécutives à 200/199 exacts** ; seuls les 7
+  premières secondes transitoires (356, 87, 1) puis plus rien. Cet enregistrement a lieu PENDANT le
+  lien BLE ouvert, les mêmes pages, la même minute que le bruit du test bis.
+
+L'utilisateur n'a pas créé ce profil « Vélo électrique » : il est apparu sur l'epix (vraisemblablement
+ajouté par le firmware quand nos LEV/BP 5101 ont été vus — les device_info des .FIT montrent l'IDENTITÉ
+5101 résolue dès 15:33:55, alors qu'elle était `id=None` aux sessions précédentes).
+
+### Ce que ça établit — rétractation de la loi §34
+
+À air, pages, canaux, profil ANT+ et état BLE identiques, seul le sous-type d'activité change le
+résultat : `e_bike_fitness` (28) lit notre champ instantané 0x10 à la virgule ; `generic` (0) et
+`e_bike_mountain` (47, tous les bancs jusque-là) le corrompent. **La radio/edge/BLE est hors de
+cause — c'est le pipeline « puissance » du profil, côté montre, qui diffère.** La loi « lien BLE
+ouvert ⇒ bruit » du §34 était une confusion : ce qui distinguait H11 (propre) de H10/H13 (bruit)
+dans le même profil e_bike_mountain n'est pas le BLE — reste à comprendre (hypothèses : fusion
+avec un estimateur quand la page LEV de vitesse n'est pas cohérente avec l'air — la démo H11 était
+auto-cohérente, le chemin produit non ; les 560 W du test générique sentent bon un modèle de
+puissance estimée). Ces mécanismes ne concernent plus le produit.
+
+### Ce que ça change au produit
+
+Le profil cible est **« Vélo électrique » (e_bike_fitness)** — pas celui des sorties réelles
+jusqu'ici (e_bike_mountain). Le pont fait son travail : en e_bike_fitness, nos octets passent.
+Le facteur 0,2× des sorties réelles doit être re-jugé avec ce profil. Prochain banc sans recompiler
+(même montage H13) : **e_bike_fitness + pédalier tourné** — attendu : 200 W constants ET la cadence
+réelle enregistrée (elle validait déjà le relais en e_bike_mountain/H10 ; la revalider sur le profil
+cible). Si attendu : le dépouillement (TEST_WATTS=-1, etc.) part en sortie réelle avec ce profil.
