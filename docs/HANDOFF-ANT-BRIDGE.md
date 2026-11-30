@@ -1978,3 +1978,51 @@ de vitesse cohérent) et rejette notre jeu minimal 0x10+0x51 ; e_bike_fitness ac
 à la virgule. Le §34 rétracté le reste (radio innocente : bis/ter à la même minute le prouve), mais
 la correction du produit a désormais deux branches : cibler e_bike_fitness (documenté), OU compléter
 les pages du pont pour imiter un compteur de puissance standard et réparer aussi e_bike_mountain.
+
+## 36. Banc H14 jugé : e_bike_fitness + FLUX = bruit aussi. La variable qui reste est le flux FD6D lui-même, pas le profil (2026-11-30, 16:44-16:46 heure montre)
+
+Même montage (H13, md5 `A9E4E648…`). Le .FIT unique `25247009804` porte plusieurs sessions
+(7 re-enregistrations de nos canaux) sous **sport=2/28 e_bike_fitness** : cadence réelle enregistrée
+(moy 66, max 92 — relais parfait), puissance bruit (moy 97 ; 41-80 pendant les paliers de pédalier,
+jusqu'à 232 aux arrêts). Journal rollové, ne subsiste que la fin (rx1 31→134, flux actif, pages
+`c8.00`). Le test est donc CONCLUANT : **le bon profil ne sauve pas la puissance quand le flux FD6D
+circule.**
+
+Le propre du « ter » d'hier s'explique rétrospectivement : c'était le seul test 28 SANS AUCUNE
+notification (le lien était ouvert, `age` montait de 1,3 s à 78 s — zéro trame ; les pages portaient
+le marqueur invalide `ff` dès que le modèle était périmé). Les 200 intermittents d'H14 (16:45:04-24,
+16:45:39 — exactement 200) tombent eux aussi dans les fenêtres SANS FLUX. Le octet cadence des pages
+du journal le confirme : `00` = modèle frais (flux vivant, zéros récents) ⇒ bruit ; `ff` = périmé ⇒
+propre.
+
+### La loi, sous sa forme la plus simple — toutes les données, un seul contradicteur
+
+| Flux de notifications FD6D→edge | Profil 47 | Profil 28 | Profil 0 |
+|---|---|---|---|
+| aucun (pas de BLE du tout, H11 ; lien ouvert inactif, ter) | **propre** | **propre** | — |
+| présent (pédalage, ou modèles frais quelconques) | bruit | **bruit (H14)** | bruit |
+
+Le nombre de souscriptions (H13), le contenu des pages (H12), l'état du lien sans trafic (ter) sont
+tous innocentés tour à tour ; ce qui reste est le trafic lui-même. L'unique contradicteur est H12a
+(pages démo riches + scan certain, connexion non prouvée au moment où le bruit démarre — mais dont le
+.FIT est valable) : si le lien n'était pas ouvert chez H12a, la ligne « bruit sans flux » existe et
+le scan retombe dans le lot ; s'il l'était, il faudra l'admettre comme exception.
+
+### Ce que les deux lectures restantes ont de différent — et c'est la sortie réelle qui tranche
+
+1. **Interférence radio du flux** (coexistence BLE/ANT sur l'edge, indifférente à la cohérence) :
+   alors en sortie réelle — où le flux est continu — la puissance restera fausse, et le 0,2× des
+   sorties est ce même effet. Attaques possibles ensuite : réduire le flux à sa plus simple expression
+   (souscrire RX1 seul), espacer, ou changer d'architecture de réception.
+2. **Contrôle de plausibilité de la montre** (elle ne croit pas 200 W à l'arrêt, 0 km/h, et remplace
+   par son estimateur GPS — les 40-180 W bruités sont l'allure d'un estimateur à l'arrêt ; H11 propre
+   car les pages démo étaient cohérentes vitesse+puissance ; Kenevo propre car tout était vrai) :
+   alors en sortie réelle — données réelles cohérentes — la puissance sera ENFIN juste, et le produit
+   fonctionne tel quel.
+
+Le banc ne peut plus départager à bon marché : les deux lectures prédisent des résultats opposés
+seulement dans un cas, la sortie réelle. **Test décisif, sans recompiler, montage actuel en place :**
+sortie réelle 5-10 minutes, profil « Vélo électrique », avec TEST_WATTS=200 toujours actif. Si le
+.FIT enregistre du 200 constant pendant le roulage → lecture 2, produit conforme, dépouillement et
+publication. Si c'est du bruit mêlé → lecture 1, et l'attaque devient la réduction du flux ( banc H15
+: souscrire RX1 seul, 4→1).
