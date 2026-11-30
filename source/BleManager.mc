@@ -137,9 +137,16 @@ class BleManager extends BluetoothLowEnergy.BleDelegate {
     }
 
     public function startScan() as Void {
+        var wasActive = _active;
         _active = true;
         try {
             BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_SCANNING);
+            if ($.BENCH_DEMO_BLE && !wasActive) {
+                //! Marque de contrôle du banc H12 : le scan part. Avec "BLE UP"
+                //! (connexion) et "BLEK n=" (flux notifié), la chaîne BLE est
+                //! vérifiable même après rotation du journal.
+                System.println("BLE SCAN on");
+            }
         } catch (ex) {
             _active = false;
         }
@@ -285,7 +292,7 @@ class BleManager extends BluetoothLowEnergy.BleDelegate {
         //! juge, pas le contenu du flux.
         if ($.BENCH_DEMO_BLE && $.EbikeConfig.isDemo()) {
             _benchSkipped++;
-            if ((_benchSkipped & 63) == 0) {
+            if ((_benchSkipped & 31) == 0) {
                 //! Marque de contrôle du banc : la notification EST arrivée, elle
                 //! n'est PAS appliquée. Sans cette ligne le banc ne serait pas
                 //! vérifiable depuis le journal.

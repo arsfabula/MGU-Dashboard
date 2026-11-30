@@ -105,7 +105,7 @@ const PUMP_MIN_MS = 250;
 //! fichiers pour une epreuve de 4 minutes, et c'est ce qui donne assez de
 //! points pour lire une sortie contre le .FIT d'une montre qui enregistre a
 //! 1 Hz.  30 s avant la campagne de reception (sortie du 2026-11-27).
-const HB_MS = 10000;
+const HB_MS = 20000;
 
 //! Banc de la phase E (docs/HANDOFF-ANT-BRIDGE.md §13), pas produit : wattage
 //! fixe posé sur la page 0x10 à la place de ce que dit le vélo.  -1 = éteint.
@@ -740,7 +740,7 @@ function hbDueTest(logger as Test.Logger) as Boolean {
     // de reception, pas a chaque battement - le journal de l'appareil tourne a
     // ~5 ko, et 10 s est ce qui donne assez de points pour lire une sortie de
     // 4 minutes contre le .FIT d'une montre qui enregistre a 1 Hz.
-    Test.assertEqualMessage(10000, $.HB_MS, "one heartbeat every 10 s, for the campaign");
+    Test.assertEqualMessage(20000, $.HB_MS, "one heartbeat every 20 s (bench H12b: a 2.5 min run must fit the 5 KB journal)");
     Test.assertEqualMessage(true, $.AntSchedule.hbDue(11000, 1000), "due after 10 s");
     Test.assertEqualMessage(false, $.AntSchedule.hbDue(10999, 1000), "not a millisecond early");
     Test.assertEqualMessage(true, $.AntSchedule.hbDue(100, 5000), "timer wrap is due, never a negative wait");

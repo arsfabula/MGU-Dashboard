@@ -1798,3 +1798,43 @@ pédalier non tourné suffit ; edge seul ; activité e-bike epix ~3 min.
 |---|---|
 | 200 W constants malgré le flux BLE qui défile | la charge radio est innocente — la cause est dans les VALEURS émises quand le vélo est vivant (dérive du contenu de nos pages, ou effet FD6D sur l'émission). Banc suivant : bissection champ par champ depuis la démo vers le contenu réel |
 | bruit/absence comme H10 | le flux BLE actif est la cause — correctif attaqué : réduire les souscriptions (8 caractéristiques notifiées, 4 utilisées) et mesurer |
+
+## 32. Banc H12 jugé INVALIDE mais suggestif ; banc H12b repensé pour être vérifiable (2026-11-30, 07:50-07:52 heure montre)
+
+Monte H12 (md5 `1762565C…`). Résultat brut : l'epix enregistre une puissance aléatoire
+(`25242420888`, 154 points, p=57-255 sans rapport avec nos 200 constants) — mais la CADENCE et
+l'odomètre enregistrés sont bien les nôtres (73-90 simulés, distance qui débite), donc le pont
+émettait et le lien vivait.
+
+Le banc échoue pourtant à prouver sa propre condition : le journal ne pesait plus que 459 o (le
+device fait tourner son .TXT à ~5 ko), AUCUNE ligne `BLEK` ne subsiste (le flux de notifications
+que la garde écarte n'a pas été observé pendant la fenêtre survivante), et les compteurs du pont
+étaient figés sur les deux derniers HB (`sent=793`, `rf=983` constants sur 28 s) — signe du
+screen-off de l'edge (le pompage dessin ne tourne écran allumé, cf. en-tête AntBridge §19) après
+l'activité. Impossible d'affirmer que le FD6D était connecté et notifiant : « BLE UP » a pu être
+emporté par la rotation. La seule certitude radio du banc : le SCAN BLE était actif dès le
+démarrage du champ — ce qui suffit à soupçonner le scan seul d'être en cause. Le banc refait.
+
+Ce que H12a laisse malgré tout : avec du BLE en activité (au moins le scan) et nos pages pourtant
+reçues (cadence live exacte), la puissance enregistrée redevient du bruit — la signature H10
+revient sans le vélo. Le banc refait.
+
+### Banc H12b (monté) : la même chose, avec la chaîne de contrôle complète dans le journal
+
+Correctifs de jugement, pas d'hypothèse : HB portés à 20 s (`HB_MS=20000`) pour que 2,5 min tiennent
+dans les 5 ko ; marque `BLE SCAN on` au départ du scan ; `BLEK n=` tous les 32 paquets vus-écartés
+(un toutes les ~3 s si le flux vit) — la séquence `BLE SCAN on` → `BLE UP` → `BLEK` rend le banc
+vérifiable même après rotation. -d edgeexplore 168 700 octets, md5 `00646838DC5056972D9FE2922DF5956E`,
+journal tronqué, marque attendue `APP h12 demo=true bridge=true`.
+
+Protocole plus strict :
+1. vélo sous tension et appairé, POSÉ, pédalier non tourné (le flux FD6D doit notifier quand même) ;
+2. edge : écran allumé et VEILLE COUPÉE (réglage veille au max, ou appui sur le bouton à mi-test) —
+   le pompage dessin s'arrête écran éteint et le banc se juge invalide à nouveau ;
+3. activité e-bike epix : 2 minutes chrono, pas plus (le journal doit survivre intact).
+
+| le journal montre | l'epix enregistre | conclusion |
+|---|---|---|
+| `BLE UP` + `BLEK` qui défile | 200 W constants | le BLE connecté+notifiant est INNOCENT — H12a était un artefact (scan sans connexion ? sommeil de l'edge ?) et la piste BLE se referme |
+| `BLE UP` + `BLEK` qui défile | bruit comme H10 | la charge BLE (connexion+notifications) est ÉTABLIE avec contrôle — correctif attaqué en production : souscrire moins (4 caractéristiques utiles sur 8), espacer, ou négocier l'intervalle de connexion BLE |
+| pas de `BLE UP` | (recommencer) | le vélo ne s'est pas connecté — invalide |
