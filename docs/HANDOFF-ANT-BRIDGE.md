@@ -1959,3 +1959,22 @@ Le facteur 0,2× des sorties réelles doit être re-jugé avec ce profil. Procha
 (même montage H13) : **e_bike_fitness + pédalier tourné** — attendu : 200 W constants ET la cadence
 réelle enregistrée (elle validait déjà le relais en e_bike_mountain/H10 ; la revalider sur le profil
 cible). Si attendu : le dépouillement (TEST_WATTS=-1, etc.) part en sortie réelle avec ce profil.
+
+### Addendum au §35 — le fichier de référence de l'utilisateur (19169341580) change la portée du résultat
+
+.FIT d'une sortie réelle où « le capteur de puissance d'un ancien vélo s'enregistrait correctement » :
+session **sport=2/47 (e_bike_mountain) — le même profil que TOUS nos bancs**. Le capteur qui marchait :
+paire BicyclePower + LEV **partageant le numéro 19847**, product=2 (étiquette générique FIT
+« garmin_fr405_antfs » — appareil qui ne publie pas son produit), fw=240 ; power moyen 60 W, max 483,
+cadence 61/142 — données vraies plausibles. (Un device_type 121 « kinetic », home trainer, sans rapport.)
+
+Donc e_bike_mountain n'est PAS cassé en soi : il enregistre parfaitement la charge d'un vrai émetteur
+ANT+ — et cet émetteur de référence avait exactement notre architecture (même numéro partagé BP+LEV,
+comme notre 5101 ; vraisemblable donc qu'il s'agissait d'un hub e-bike type FD6D émettant en ANT+
+direct vers la montre). La variable qui départage n'est pas le profil seul, c'est **profil × contenu
+émis** : e_bike_mountain accepte le jeu de pages complet d'un vrai compteur de puissance (0x01 config,
+0x0A couple étendu/vitesse, 0x12 efficacité de couple, compteurs d'événements au coup de pédale, LEV
+de vitesse cohérent) et rejette notre jeu minimal 0x10+0x51 ; e_bike_fitness accepte notre jeu minimal
+à la virgule. Le §34 rétracté le reste (radio innocente : bis/ter à la même minute le prouve), mais
+la correction du produit a désormais deux branches : cibler e_bike_fitness (documenté), OU compléter
+les pages du pont pour imiter un compteur de puissance standard et réparer aussi e_bike_mountain.
