@@ -37,6 +37,15 @@ class BleManager extends BluetoothLowEnergy.BleDelegate {
     private const FD6D_MOTOR_UUID = BluetoothLowEnergy.longToUuid(0x00000002ABAB4499L, 0xB9D7D0EFC0D06477L);
     private const FD6D_BATTERY_UUID = BluetoothLowEnergy.longToUuid(0x00000003ABAB4499L, 0xB9D7D0EFC0D06477L);
     private const FD6D_ASSISTANCE_UUID = BluetoothLowEnergy.longToUuid(0x00000007ABAB4499L, 0xB9D7D0EFC0D06477L);
+    //! Souscription : les SEULES caractéristiques que le décodeur lit. Les huit
+    //! étaient souscrites pendant la phase de découverte ; mesuré en campagne
+    //! (docs/HANDOFF-ANT-BRIDGE.md §26) : ~11,6 notifications/s à l'antenne.
+    //! Le banc H13 (§32) juge la réduction à 4 — RX1 Live Ride (puissance/
+    //! cadence), RX2 Motor, RX3 Battery, RX7 Assist. Le profil continue de
+    //! déclarer 1..8 + 0B/0E : ce n'est que du GATT local, sans coût radio ;
+    //! souscrire, c'est écrire les CCCD et encaisser le flux.
+    private const FD6D_SUBSCRIBE = [1, 2, 3, 7];
+
     private const FD6D_FIRST_CHAR = 1;
     private const FD6D_LAST_CHAR = 8;
 
@@ -261,8 +270,8 @@ class BleManager extends BluetoothLowEnergy.BleDelegate {
                     }
                 }
                 //! The stream actually arrives on the Sigma/FD6D service.
-                // Enable notifications on every 00000001..08 so we see vehicle
-                // traffic on all of them (RIDE on 01, BATTERY on 03, ...).
+                //! Souscription réduite aux 4 caractéristiques lues (voir
+                //! $.FD6D_SUBSCRIBE) — le banc H13 en juge l'effet radio.
                 var fd6d = device.getService(ADV_SERVICE_UUID);
                 if (fd6d != null) {
                     _enableFd6dNotifications(fd6d);
@@ -372,8 +381,8 @@ class BleManager extends BluetoothLowEnergy.BleDelegate {
     //! 00000001..08 present on the connected device, writing via the
     //! serialized queue so the watch only issues one BLE request at a time.
     private function _enableFd6dNotifications(fd6d as BluetoothLowEnergy.Service) as Void {
-        for (var i = FD6D_FIRST_CHAR; i <= FD6D_LAST_CHAR; i++) {
-            var char = fd6d.getCharacteristic(_fd6dCharUuid(i));
+        for (var i = 0; i < FD6D_SUBSCRIBE.size(); i++) {
+            var char = fd6d.getCharacteristic(_fd6dCharUuid(FD6D_SUBSCRIBE[i]));
             if (char != null) {
                 var cccd = char.getDescriptor(BluetoothLowEnergy.cccdUuid());
                 if (cccd != null) {

@@ -1838,3 +1838,28 @@ Protocole plus strict :
 | `BLE UP` + `BLEK` qui défile | 200 W constants | le BLE connecté+notifiant est INNOCENT — H12a était un artefact (scan sans connexion ? sommeil de l'edge ?) et la piste BLE se referme |
 | `BLE UP` + `BLEK` qui défile | bruit comme H10 | la charge BLE (connexion+notifications) est ÉTABLIE avec contrôle — correctif attaqué en production : souscrire moins (4 caractéristiques utiles sur 8), espacer, ou négocier l'intervalle de connexion BLE |
 | pas de `BLE UP` | (recommencer) | le vélo ne s'est pas connecté — invalide |
+
+## 33. Banc H13 (monté) : souscription réduite à 4 caractéristiques sur 8, chemin produit (2026-11-30)
+
+Décision de l'utilisateur : H12a a beau avoir son journal perdu, SON .FIT epix est une donnée valide —
+bruit de puissance pendant que nos pages arrivaient (cadence/odomètre enregistrés en direct) et que le
+scan BLE tournait. On attaque donc directement le correctif candidat plutôt que de re-confirmer le
+déclencheur.
+
+Modification : `_enableFd6dNotifications` ne souscrit plus que RX1 (Live Ride), RX2 (Motor), RX3
+(Battery), RX7 (Assist) — les quatre que le décodeur lit. Le profil déclare toujours 1..8 + 0B/0E
+(GATT local, sans coût radio) ; ce qui change est le nombre de CCCD écrits et le flux notifié
+(mesuré ~11,6/s en campagne, réparti sur 8 caractéristiques). Marqueurs de scan conservés
+(« BLE SCAN on ») ; en chemin produit le flux est appliqué au modèle normalement.
+
+H13 = produit (FORCE_DEMO=false, vélo réel niveau 0) + TEST_WATTS=200 + numéro 5101.
+-d edgeexplore 168 860 octets, md5 `A9E4E64892B164F4CF3103EFB409B23D`, marque `APP h13
+demo=false bridge=true`, journal tronqué, HB à 20 s pour que 3 minutes tiennent intactes dans les 5 ko.
+
+Protocole comme H9/H10 : pied d'atelier, vélo sous tension appairé ; ~1 min sans toucher, ~2 min
+pédalier tourné ; edge éveillé (veille coupée ou appui à mi-test) ; activité e-bike epix ≤ 3 min.
+
+| résultat | conclusion |
+|---|---|
+| ~200 W stables pendant le pédalage | la charge des notifications était le déclencheur — la réduction à 4 part en production, puis re-étalonnage complet en sortie réelle (le 0,2× doit disparaître) |
+| toujours bruit/35 W | la souscription est innocente. Prochaines attaques, par coût radio croissant : négociation de l'intervalle de connexion BLE, puis période de nos canaux ANT, puis le scan (H12a montre qu'un scan seul coïncide déjà avec le bruit) |

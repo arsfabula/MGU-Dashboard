@@ -23,17 +23,17 @@ const CFG_KEY_BRIDGE = "cfgBridge";
 
 //! Bench H8 knob: product behavior again — real ride, level 0, with the held
 //! 1 s emission (docs/HANDOFF-ANT-BRIDGE.md §25).
-//! Banc H11 (docs/HANDOFF-ANT-BRIDGE.md §29) : démo REMONTÉE avec TEST_WATTS=200
-//! constant. La démo émet vitesse/cadence/batterie simulées cohérentes entre
-//! elles, mais des watts qui contredisent cette vitesse. Si la montre enregistre
-//! la courbe de vitesse et non les 200 W, son profil e-bike DERIVE la puissance
-//! et ne lit jamais le champ instantané 0x10. false = production.
-const FORCE_DEMO = true;
+//! Banc H13 (docs/HANDOFF-ANT-BRIDGE.md §32) : chemin PRODUIT (vélo réel,
+//! niveau 0) avec la souscription réduite à 4 caractéristiques et TEST_WATTS
+//! constant. Si la montre enregistre enfin nos 200 W, la charge des
+//! notifications était le déclencheur et cette réduction part en production.
+//! false = production (c'est le cas testé ici).
+const FORCE_DEMO = false;
 
-//! Banc H12 (docs/HANDOFF-ANT-BRIDGE.md §31) : en démo, la connexion BLE du
-//! FD6D reste ACTIVE (radio + notifications qui défilent) mais le flux n'est
-//! PAS appliqué au modèle, qui garde l'état simulé de la démo. Les pages sont
-//! donc celles d'H11, seule la charge radio BLE change. false = production.
+//! Marqueurs de banc (docs/HANDOFF-ANT-BRIDGE.md §32) : en démo, le flux BLE
+//! est écarté du modèle ; et le départ du scan est journalisé ("BLE SCAN on")
+//! dans tous les modes, pour que la chaîne BLE soit vérifiable depuis le
+//! journal. H13 (produit) ne garde que la marque de scan. false = production.
 const BENCH_DEMO_BLE = true;
 
 //! Settings access, two write paths one read path:
