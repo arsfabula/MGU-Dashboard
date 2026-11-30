@@ -1863,3 +1863,60 @@ pédalier tourné ; edge éveillé (veille coupée ou appui à mi-test) ; activi
 |---|---|
 | ~200 W stables pendant le pédalage | la charge des notifications était le déclencheur — la réduction à 4 part en production, puis re-étalonnage complet en sortie réelle (le 0,2× doit disparaître) |
 | toujours bruit/35 W | la souscription est innocente. Prochaines attaques, par coût radio croissant : négociation de l'intervalle de connexion BLE, puis période de nos canaux ANT, puis le scan (H12a montre qu'un scan seul coïncide déjà avec le bruit) |
+
+## 34. Banc H13 jugé NÉGATIF : le nombre de souscriptions est innocent ; le déclencheur se resserre sur la CONNEXION ouverte (2026-11-30, 13:01:54-13:03:24 heure montre)
+
+Monté H13 (md5 `A9E4E648…`) : produit, souscription réduite à 4 caractéristiques (RX1/2/3/7).
+Journal intact (1 838 o, 8 HB à 20 s), .FIT `25244963215` (91 points à 1 Hz).
+
+Le banc est propre de bout en bout : `APP h13 demo=false bridge=true`, `BLE UP`, flux réel
+(rx1 1→30→62→75, `age=2` en fin de course), pages `c8.00`=200 constants sur les 8 HB, cumJ
+cohérent, débit d'émission normal (3,2-4 Hz, aucun échec d'envoi), et le .FIT ne contient
+**qu'un seul BP et un seul LEV — les nôtres** (fitidx complet : idx=3/4 produit 21553 ; rien d'autre,
+pas de relais Edge). La cadence enregistrée est bien la nôtre relayée du FD6D : deux paliers
+54-76 et 59-71 à 13:02:41-51 et 13:03:07-14, exactement les deux passages de pédalier annoncés.
+
+Verdict : **la puissance enregistrée est encore du bruit** (2-246, moyenne 105 ; ~40-100 pendant les
+paliers de cadence). 4 ou 8 souscriptions : même résultat. **Le nombre de notifications n'est pas
+le déclencheur.**
+
+### Ce que H13 apporte de neuf — l'alignement journal↔.FIT est cette fois possible
+
+En calant les horloges sur les deux paliers de cadence (.FIT 13:02:41 ↔ journal t≈95-113, d'où
+.FIT 13:01:54 ↔ journal t≈8) :
+
+- **13:01:54-56 : `p=200,200,200` exactement** — les trois premières secondes, avant que la connexion
+  s'établisse (`BLE UP` précède le premier HB t=11, l'appairage aboutit à t≈0-10) : en chemin produit,
+  sans lien BLE ouvert, nos octets sont lus à la virgule. C'est la loi H11 reproduite hors démo.
+- **13:01:57 : le bruit démarre**, à la seconde près de l'ouverture du lien.
+- **Le bruit persiste lien inactif** : de t=11 à t=92 le compteur rx1 reste à 1 et `age` monte à
+  9 387 ms — aucune notification ne traverse pendant ~80 s — et le .FIT enregistre 53-246 pendant
+  cette fenêtre. Une période 13:02:15-24 retompe près de nos 200 (192-222 six fois) sans trafic
+  : le brouillage n'est pas du traffic, il fluctue.
+
+Loi empirique mise à jour : **tant que le champ n'a aucun lien BLE ouvert, ses pages sont lues
+fidèlement (H11 démo, H13 produit) ; dès qu'un lien BLE est ouvert sur l'edge — même inactif, même
+zéro notification — le champ puissance du profil e-bike n'est plus nos octets, tandis que la
+cadence traverse intacte.** Ce n'est plus la charge du flux : c'est l'état « connexion BLE ouverte »
+lui-même (ou ce que l'edge fait de sa radio quand il tient un lien).
+
+Défaut de contrôle relevé : la marque `BLE SCAN on` n'apparaît pas — `_ensureMode` a jugé le manager
+partagé déjà actif (singleton survivant aux rechargements du champ, 3 lignes `APP`) et n'a pas appelé
+`startScan()`. Sans conséquence sur le verdict (`BLE UP` + rx1 prouvent la chaîne), à corriger si
+d'autres bancs doivent se juger par le scan.
+
+### Ce qui reste à distinguer (deux tests, un variable chacun)
+
+Le décor est le même pour la montre entre H11/H12a/H13 du côté de ce qu'elle reçoit ; la seule
+différence est l'état radio de l'edge. Deux hypothèques survivent, séparables sans deviner :
+
+- **A. Le profil e-bike de la montre** ne consomme pas le champ instantané 0x10 de la même façon
+  quand quelque chose d'autre bouge (fusion avec le LEV ? rejet de cohérence ?). Test promis par
+  l'utilisateur, sans recompiler : **même montage H13, activité en profil « cyclisme » classique**
+  (qui lit le même message Bicycle Power). ~200 W en classique + bruit en e-bike ⇒ le coupable est
+  le logiciel du profil e-bike, pas la radio — attaquer par les pages (0x0A/0x12 standard complets,
+  LEV cohérent). Bruit dans les deux ⇒ radio/edge ; et comme le scan est éteint sitôt l'appairage
+  réussi (BleManager:249), il ne reste que l'entretien du lien lui-même — hors de notre contrôle
+  API, d'où le test B pour vérifier si un lien sans aucun trafic suffit vraiment.
+- **B. Compléter l'échelle 8→4→0** : `FD6D_SUBSCRIBE=[]` (lien ouvert, zéro CCCD, zéro notification
+  possible). Le H13 lien inactif le suggère déjà fortement ; à ne monter que si A n'a pas tranché.
