@@ -2080,3 +2080,60 @@ champ MGU Dash de PRODUCTION activé**. Conséquences :
 |---|---|
 | 200 constants pendant le roulage, FD6D allumé connecté à l'edge | **tout le bruit de la campagne venait du BLE montre↔FD6D**. Règle d'architecture produit : un seul maître — l'edge. Dépouillement, sortie réelle, publication. |
 | toujours bruit | le flux FD6D→edge suffit à corrompre (interférence dans l'air de la montre ou coexistence edge). Attaque : H15 (souscrire RX1 seul), puis périodes/débits. |
+
+## 38. Retour d'inventaire : ce que la loi « flux » a de commun avec tous les cas, et ce que les specs disent de nos octets (2026-12-01)
+
+Correction d'abord : le champ MGU Dash de production a été retiré des profils de test dès le début de
+la campagne ; il n'était PAS actif sur les bancs 47/0. La suspicion « BLE côté montre » du §37 ne
+tient pas (les benchs les plus bruités n'avaient aucun BLE montre). Elle est rétractée. Ce que la
+découverte explique vraiment : le profil NEUF « Vélo électrique » créé par le firmware a hérité d'une
+disposition avec le champ de prod — d'où le conflit de maître sur ce seul profil, le « ter » propre
+(edge déconnecté sans qu'on le sache) et l'instabilité de la longue sortie.
+
+### Rétractation de la plausibilité, loi unifiée candidate
+
+La longue sortie tue la lecture « contrôle de plausibilité » (§36, lecture 2) : en vraie sortie,
+données réelles cohérentes, nos 200 W ont été rejetés. En réécrivant tous les cas selon DEUX
+variables — le débit d'émission du pont est-il RÉGULIER, et le flux BLE edge est-il actif — on obtient
+une table sans exception :
+
+| Débit d'émission de nos pages | Flux BLE edge | Cas | Verdict montre |
+|---|---|---|---|
+| régulier (pompage dessin seul) | non | H11, FD6D éteint de la longue sortie | **propre** |
+| régulier | oui, lien ouvert SANS trames | ter (en fait edge déconnecté — sans importance) | **propre** |
+| **irrégulier (le flux pompe le pont en rafales)** | oui | H12, H13, H14, longue sortie FD6D allumé, 0,2× des sorties D-G | **bruit** |
+
+Le déclencheur candidat n'est plus « le BLE » en général mais **l'irrégularité du débit de nos pages,
+toujours induite par le pompage à l'arrivée des trames BLE**. H12 en était l'indice décisif que la
+plausibilité ne pouvait pas expliquer : pages démo riches, flux non appliqué au modèle — mais rafales
+d'émission, et bruit.
+
+### Ce que les textes apportent (vérifié dans le profil ANT+ Bicycle Power 5.1 et le forum développeur)
+
+1. Un capteur à couple émet un **différentiel de couple cumulé** (unités 1/32 N·m·rad) et un
+   **compteur d'événements de rotation** (par tour de pédalier) ; les formules 5-8 du profil calculent
+   la puissance moyenne à partir de ces deux champs et de la période, pas du champ instantané.
+2. La validation de ces champs cumulés se déclare par la page 18 (Advanced Capabilities) — que le pont
+   n'émet pas ; le profil recommande aussi cette page pour la négociation de période de canal 4/8 Hz.
+3. Nos octets : [1] = compteur incrémenté PAR PAGE (masqué 0x7F), [4-5] = « joules » intégrés en
+   temps réel, [6-7] = watts bruts (l'adaptation power-only que la montre lit quand elle veut bien).
+   Cette adaptation n'est auto-cohérente QUE si le débit de pages est constant : à débit irrégulier,
+   l'énergie par événement et les événements par seconde vus par la montre divergent du champ
+   instantané — et si la montre calcule (corrige/filtre) à partir du cumul, le résultat est exactement
+   le bruit observé, pendant que la cadence (champ propre) passe intacte.
+
+### Pistes concrètes, dans l'ordre de coût
+
+- **P1 (une ligne, banc H17)** : sémantique conforme au lieu du hack — [1] incrémenté par TOUR DE
+  PÉDALIER (intégrer la cadence réelle du modèle), [4-5] = couple cumulé en unités 1/32 N·m·rad
+  (intégrer W/(2π)·dt), sur le banc de pédalage habituel. Si la puissance enregistrée redevient
+  propre pendant le flux : cause établie (la montre dérive du cumul), correctif produit immédiat.
+- **P2 (un garde, banc H18)** : débit rigulier forcé — émettre à pas fixe (le pompage dessin seul),
+  le flux ne pompe plus l'émission, files d'attente ignorées. Si propre : la cause est l'irrégularité,
+  le correctif est le cadrage du débit (et P1 devient cosmétique).
+- **P3 (hygiène spec)** : ajouter la page 18 Advanced Capabilities (déclaration power-only, 4 Hz) et
+  la page de configuration 0x01 — attendu faible sur le bruit, mais nécessaire pour la négociation et
+  l'acceptation large (le Kenevo les émettait probablement).
+- **P4 (evidence gratuite à demander)** : si l'utilisateur enregistre aussi des activités sur l'edge
+  pendant ces tests, lire le .FIT de l'edge : si LUI voit des watts corrects, l'air est innocenté et
+  tout converge vers le pipeline de la montre dérivant du cumul.
