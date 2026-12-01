@@ -33,8 +33,9 @@ const FORCE_DEMO = false;
 //! Marqueurs de banc (docs/HANDOFF-ANT-BRIDGE.md §32) : en démo, le flux BLE
 //! est écarté du modèle ; et le départ du scan est journalisé ("BLE SCAN on")
 //! dans tous les modes, pour que la chaîne BLE soit vérifiable depuis le
-//! journal. H13 (produit) ne garde que la marque de scan. false = production.
-const BENCH_DEMO_BLE = true;
+//! journal. Éteints au dépouillement H19 (§41) : la démonstration n'est plus
+//! un banc, c'est le produit. false = production.
+const BENCH_DEMO_BLE = false;
 
 //! Settings access, two write paths one read path:
 //! 1. on-device settings menu (works on watches, never on an Edge Explore) ->

@@ -2238,3 +2238,48 @@ lire. Événements par tour et [6-7]=watts inchangés.
 
 Protocole inchangé : flux d'abord (le FD6D met ~2,5 min à starteer), ~3 min de pédalage, finir avant
 4 min. Dans le journal, les octets 4-5 (cumul) avancent d'environ 200 par tour — attendu.
+
+## 41. Banc H19 jugé : 200/200/200 — la réception est fermée ; dépouillement fait, gate enduro ouvert pour la publication (2026-12-01, 19:38-19:39 heure montre)
+
+Montage h19 (cumul « watts-tour » sur les milli-tours exacts des événements, événements par tour,
+watts en [6-7]), TEST_WATTS=200, profil « Vélo électrique » propre. .FIT `25260496423` (84 points),
+journal `v0.benchH19-MGUDASH.TXT` (1 661 octets intact, marqueur `APP h19`, flux rx1 jusqu'à 143).
+
+### Résultat — net, sans ambiguïté
+
+Segments de puissance enregistrée par l'epix : **200/200/200 (min/médiane/max) sur deux paliers de
+pédalage** (16 et 28 points, cadence 70-108 réelle), **0 exact à chaque arrêt**, pendant tout le banc
+sous flux BLE actif. Le journal confirme la cohérence émise : cumul 200×tours, événements 12 pour
+2400 de cumul à t=73. La loi §40 est confirmée ; **la question de la réception ANT+ du pont est
+CLOSED** : encodez la page interne-cohérente (événement par tour de manivelle, cumulée ÷ événements =
+watts) et l'epix enregistre nos watts exactement, flux BLE inclus.
+
+### Dépouillement (ce commit)
+
+- `TEST_WATTS=-1` (éteint), `BENCH_DEMO_BLE=false`, `HB_MS=30000` (valeur produit).
+- Les constants de banc `CUM_SPEC`/`BP_WATTS_FIELD`/`CUM_WATTREV` sont fondues dans la sémantique
+  produit unique : événement par tour, cumul watts-tour, watts en [6-7] (doc de `bpPowerPage` : sens
+  MESURÉ, pas celui de la Table 8-1, loi §40).
+- Supprimés avec leurs tests : `advanceCum` (hack joules), `advanceCumTorque`, `torqueSteps`,
+  `advanceCumTest`, `advanceCumTorqueTest`, `torqueStepsTest` ; `advanceCumOddTest` réécrite pour le
+  cumul watts-tour (même leçon de troncature entière).
+- Marqueur `APP s1` (monture de sortie réelle).
+- Le journal porte toujours `p=` (page brute) et `W=` : nécessaires pour juger la sortie réelle contre
+  le .FIT de l'epix.
+
+### Gate enduro — ouvert, énoncé pour la publication
+
+La compile `enduro` dépasse le budget datafield : **37 337 / 32 768 octets** (+4,5 ko). Le host de la
+sortie réelle (`edgeexplore`) compile sans erreur. Les 4,5 ko à retirer sont l'instrumentation de
+campagne toujours présente dans le binaire (compteurs radio par canal, histogramme des codes RF,
+statistiques W=, pageHex) : le retrait se fait AU STRIP DE PUBLICATION, après la sortie réelle — ces
+lignes sont précisément ce qui permettra de la juger. La gate est re-mesurée à ce moment-là, sur arbre
+propre, SDK 9.3.0.
+
+### Prochaine étape — sortie réelle avec watts réels
+
+Montage `APP s1` sideloadé (md5 `347F7D77…`), journal zéro. Le test qui solde : vélo au réel, plus
+aucune constante de banc — si les watts du .FIT de l'epix suivent la puissance réelle du vélo (à
+relire contre `w=` du journal), le pont est correct et la publication s'ouvre (au strip de publication
+: retrait de l'instrumentation, re-gate enduro, décision numéro d'appareil 5101 vs 4661, version
+manifest, et la question Beta/enregistreur P4 tranchée avec l'utilisateur).

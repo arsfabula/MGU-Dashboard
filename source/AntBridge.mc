@@ -56,12 +56,12 @@ class AntBridge {
     private var _bpRank = 0 as Number;
     private var _levRank = 0 as Number;
     private var _bpEvent = 0 as Number;
-    private var _cumJoules = 0 as Number;
     private var _lastCumMs = 0 as Number;
-    //! État du mode conforme $.CUM_SPEC (banc P1, §38) : couple cumulé en
-    //! unités 1/32 N.m.rad, reste de tour de pédalier sous le compteur
-    //! d'événements.  Inutilisés quand le mode est faux (hack historique).
-    private var _cumTorque = 0 as Number;
+    //! Le cumul « watts-tour » de la loi mesurée §40 (banc H19) : la montre
+    //! calcule sa puissance Δcumulée ÷ Δévénements — le pas est watts x
+    //! milli-tours exacts / 60 000.  Le reste de tour sous le compteur
+    //! d'événements garantit que les deux Δ sortent de la même source.
+    private var _cumWattRev = 0 as Number;
     private var _crankRem = 0 as Number;
     private var _heldW as Number? = null;
     private var _heldWSinceMs = 0 as Number;
@@ -354,49 +354,14 @@ class AntBridge {
             + " rd=" + ch.foreignPages().toString();
     }
 
-    //! Le cumul d'énergie en joules du hack « power only » (mode $.CUM_SPEC
-    //! faux — comportement H13).  Boucle à 16 bits sans qu'on lui prête de
-    //! sens : mesuré dans le .FIT, le récepteur intègre son propre total et
-    //! ignore ce champ.  watts et dtMs viennent tous deux d'entiers (parseur
-    //! BLE, System.getTimer) : la division entière TRONQUE, mesuré sur le SDK
-    //! le 2026-11-27 — perte bornée à moins de 1 J par trame, aucun flottant
-    //! n'atteint le masque.
-    public static function advanceCum(cum as Number, watts as Number?, dtMs as Number) as Number {
-        var w = watts;
-        if (w == null || dtMs <= 0) {
-            return cum;
-        }
-        return (cum + (w * dtMs) / 1000) & 0xFFFF;
-    }
-
-    //! Banc P1 (§38), mode conforme Table 8-1 : le champ cumulé n'est plus de
-    //! l'énergie, c'est le COUPLE CUMULÉ en unités de 1/32 N.m par événement
-    //! de manivelle (§11.2 du profil : couple moyen = différence cumulée sur
-    //! nombre d'événements).  Le pas sur un intervalle est 32·τ·événements,
-    //! et τ = W/ω s'annule avec ω = 2πf : il reste 32·W·dt/(2π), indépendant
-    //! de la cadence — ce qui est exactement la cohérence interne que le
-    //! profil vérifie (formules 5-8 : ce produit redonne les watts).  Pas =
-    //! (w * dtMs * 32)/6283, 6283 = 2π·1000 (entiers tronqués, borne
-    //! w·dt·32 ≤ 600·5000·32 = 9,6e7, sous int32).  Sans cadence le pédalier
-    //! ne tourne pas : pas d'événement, rien ne s'intègre.
-    public static function advanceCumTorque(cum as Number, watts as Number?, dtMs as Number, rpm as Number?) as Number {
-        var w = watts;
-        var f = rpm;
-        if (w == null || f == null || f <= 0 || dtMs <= 0) {
-            return cum;
-        }
-        return (cum + (w * dtMs * 32) / 6283) & 0xFFFF;
-    }
-
-    //! Le compteur d'événements conforme : un tour de manivelle, pas une page.
-    //! Le reste s'accumule en milli-tours pour que le compte sorte du même pas
-    //! que le couple cumulé — c'est la cohérence interne que le profil exige
-    //! (formules 5-8 : puissance moyenne = Δcouple cumulé sur Δevento-période).
-    //! Boucle à 7 bits comme le masque de la page.  Rend [reste, événements,
-    //! milli-tours écoulés] : le troisième terme sert au cumul « watts-tour »
-    //! du banc H19 (§40) — le Δcum doit utiliser EXACTEMENT les milli-tours
-    //! qui ont produit les événements, reste compris, pour que le rapport
-   //! Δcum/Δévènements soit exactement les watts.
+    //! Le compteur d'événements de la page 0x10 : un tour de manivelle, pas
+    //! une page (loi §40, preuve H17-H19 — un compteur par page rend la page
+    //! interne-incohérente et le récepteur la rejette pendant son activité
+    //! BLE).  Le reste s'accumule en milli-tours pour que le compte sorte du
+    //! même pas que le cumul.  Boucle à 7 bits comme le masque de la page.
+    //! Rend [reste, événements, milli-tours consommés] : le troisième terme
+    //! est la source EXACTE du cumul — les deux Δ doivent venir du même
+    //! nombre de milli-tours pour que Δcum/Δévènements rende les watts.
     public static function advanceCrankRev(rem as Number, rpm as Number?, dtMs as Number) as Array {
         var f = rpm;
         if (f == null || f <= 0 || dtMs <= 0) {
@@ -418,22 +383,6 @@ class AntBridge {
             return cum;
         }
         return (cum + (w * m) / 60000) & 0xFFFF;
-    }
-
-    //! Couple instantané Table 8-1, unités 1/32 N.m : τ·32 = 32·W·60/(2πf) =
-    //! w*3056/(10*f) (3056 ≈ 32·60/2π·10), entiers tronqués.  Cohérent avec
-    //! advanceCumTorque : Δcumulé / Δévénements redonne exactement ce champ.
-    //! Le profil n'a pas de marqueur invalide ici ; sans cadence le pédalier
-    //! ne tourne pas, 0.  Borné à 0xFFFF (à 600 W sous ~3 rpm le champ
-    //! réel déborderait — plausibilité avant tout).
-    public static function torqueSteps(watts as Number?, rpm as Number?) as Number {
-        var w = watts;
-        var f = rpm;
-        if (w == null || f == null || f <= 0) {
-            return 0;
-        }
-        var steps = (w * 3056) / (10 * f);
-        return steps > 0xFFFF ? 0xFFFF : steps;
     }
 
     //! Après chaque ouverture : le rang repart à 0 et trois trames partent de
@@ -502,18 +451,15 @@ class AntBridge {
 
     //! Page principale Bicycle Power : la puissance « pédalier » du modèle
     //! (powerW, pas motorPowerW — Table 8-1 parle de la force appliquée aux
-    //! pédales), la cadence, et le cumul que réclame le mode $.CUM_SPEC.
+    //! pédales), la cadence, et le cumul « watts-tour » de la loi mesurée §40
+    //! (preuves H17-H19 : ce récepteur calcule Δcumulée ÷ Δévénements ; un
+    //! compteur par tour et ce cumul rendent la page acceptée ET exacte).
     //! Depuis le banc H8 (§25) la puissance ÉMISE est la moyenne glissante du
     //! modèle (powerW3s), tenue au moins $.EMIT_AVG_MS : un vrai capteur tient
     //! une valeur stable, il ne pousse pas l'instantané de chaque trame. La
     //! display et le FIT gardent l'instantané (EbikeData.powerW).
-    //! En banc ($.TEST_WATTS ≥ 0) le wattage posé est la constante du
-    //! banc, et le cumul s'intègre dessus : la page reste cohérente d'elle-même,
-    //! c'est ce qu'on demande à un capteur réel.
-    //! Mode conforme (banc P1, §38) : les octets 4-7 ne portent plus joules et
-    //! watts mais couple cumulé et couple instantané en 1/32 N.m, et le
-    //! compteur d'événements avance d'un tour de manivelle (pas d'une page) —
-    //! c'est ce que le profil ANT+ sait convertir en watts (formules 5-8).
+    //! En banc ($.TEST_WATTS ≥ 0) le wattage posé est la constante du banc,
+    //! et le cumul s'intègre dessus : la page reste cohérente d'elle-même.
     private function emitBpPower(ch as AntChannel) as Void {
         var now = System.getTimer();
         var dt = now - _lastCumMs;
@@ -529,27 +475,11 @@ class AntBridge {
         _heldWSinceMs = held[1] as Number;
         var watts = $.AntBridge.benchWatts(_heldW, $.TEST_WATTS);
         var cadence = $.AntBridge.gate(_model.cadenceRpm, fresh);
-        if ($.CUM_SPEC) {
-            var rev = $.AntBridge.advanceCrankRev(_crankRem, cadence, dt);
-            _crankRem = rev[0] as Number;
-            _bpEvent = (_bpEvent + rev[1]) & 0x7F;
-            if ($.CUM_WATTREV) {
-                // Banc H19 (§40) : echelle « watts-tour » — le rapport que la
-                // montre calcule (H18 : elle derive de cumule/evenements, ne
-                // lit pas 6-7) doit rendre les watts directement.
-                _cumTorque = $.AntBridge.advanceCumWattRev(_cumTorque, watts, rev[2] as Number);
-            } else {
-                _cumTorque = $.AntBridge.advanceCumTorque(_cumTorque, watts, dt, cadence);
-            }
-            // Banc H18 (§39) : la montre lit 6-7 comme des watts (H17 prouvé)
-            // - lui rendre les watts, le cumul et l'evenement restant conformes.
-            var instField = $.BP_WATTS_FIELD ? watts : $.AntBridge.torqueSteps(watts, cadence);
-            ch.send($.AntPages.bpPowerPage(_bpEvent, cadence, _cumTorque, instField));
-            return;
-        }
-        _cumJoules = $.AntBridge.advanceCum(_cumJoules, watts, dt);
-        _bpEvent = (_bpEvent + 1) % 128;
-        ch.send($.AntPages.bpPowerPage(_bpEvent, cadence, _cumJoules, watts));
+        var rev = $.AntBridge.advanceCrankRev(_crankRem, cadence, dt);
+        _crankRem = rev[0] as Number;
+        _bpEvent = (_bpEvent + rev[1]) & 0x7F;
+        _cumWattRev = $.AntBridge.advanceCumWattRev(_cumWattRev, watts, rev[2] as Number);
+        ch.send($.AntPages.bpPowerPage(_bpEvent, cadence, _cumWattRev, watts));
     }
 
     //! Fraîcheur de la donnée : connectée ET récente.  Périmée, le gate
@@ -615,37 +545,6 @@ function heldPowerTest(logger as Test.Logger) as Boolean {
 }
 
 (:test)
-function advanceCumTest(logger as Test.Logger) as Boolean {
-    // Le cumul en J est le notre, integre depuis la puissance instantanee ; il
-    // boucle a 65 535 sans qu'on lui prete de sens (mesure .FIT : le
-    // recepteur integre son propre total et ignore ce champ).
-    Test.assertEqualMessage(450, $.AntBridge.advanceCum(300, 150, 1000), "150 W x 1 s = +150 J");
-    Test.assertEqualMessage(600, $.AntBridge.advanceCum(300, 120, 2500), "120 W x 2.5 s = +300 J");
-    Test.assertEqualMessage(300, $.AntBridge.advanceCum(300, null, 1000), "no watts, no advance");
-    var wrapped = $.AntBridge.advanceCum(65000, 1000, 1000);
-    Test.assertEqualMessage(true, wrapped >= 0 && wrapped <= 0xFFFF, "stays inside 16 bits");
-    Test.assertEqualMessage((65000 + 1000) & 0xFFFF, wrapped, "wraps at 65536, no clamp");
-    Test.assertEqualMessage(0, $.AntBridge.advanceCum(65535, 1, 1000), "65535 + 1 J is back to 0");
-    return true;
-}
-
-(:test)
-function advanceCumTorqueTest(logger as Test.Logger) as Boolean {
-    // Banc P1 (section 38) : le champ cumule du couple par evenement de
-    // manivelle, unites 1/32 N.m. Pas = 32*W*dt/2pi, la cadence s'annule :
-    // 200 W x 1 s = 1018 pas (soit 1,33 tour x 764 pas/tour a 80 rpm).
-    Test.assertEqualMessage(1018, $.AntBridge.advanceCumTorque(0, 200, 1000, 80), "200 W x 1 s at 80 rpm");
-    // Sans cadence le pedallier ne tourne pas : pas d'evenement, pas d'integrale.
-    Test.assertEqualMessage(100, $.AntBridge.advanceCumTorque(100, 200, 1000, null), "no cadence, no events");
-    Test.assertEqualMessage(100, $.AntBridge.advanceCumTorque(100, 200, 1000, 0), "0 rpm is not turning");
-    Test.assertEqualMessage(100, $.AntBridge.advanceCumTorque(100, null, 1000, 80), "no watts, no advance");
-    Test.assertEqualMessage(100, $.AntBridge.advanceCumTorque(100, 200, 0, 80), "no time, no advance");
-    var wrapped = $.AntBridge.advanceCumTorque(65535, 200, 1000, 80);
-    Test.assertEqualMessage((65535 + 1018) & 0xFFFF, wrapped, "wraps at 65536 like a real crank counter");
-    return true;
-}
-
-(:test)
 function advanceCrankRevTest(logger as Test.Logger) as Boolean {
     // L'evenement compte le TOUR DE MANIVELLE, pas la page emise (Table 8-1).
     var r = $.AntBridge.advanceCrankRev(0, 60, 1000);
@@ -684,21 +583,6 @@ function advanceCumWattRevTest(logger as Test.Logger) as Boolean {
     // 400 watts-tour, divises par 2 tours, font 200.
     var cum = $.AntBridge.advanceCumWattRev(0, 200, 120000);
     Test.assertEqualMessage(200, cum / 2, "cumule / evenements = watts, the receiver's arithmetic");
-    return true;
-}
-
-(:test)
-function torqueStepsTest(logger as Test.Logger) as Boolean {
-    // 200 W a 80 rpm = 23.87 N.m = 764 pas de 1/32 N.m : le couple que le
-    // profil multiplie par la vitesse angulaire pour retrouver nos 200 W.
-    Test.assertEqualMessage(764, $.AntBridge.torqueSteps(200, 80), "200 W at 80 rpm in 1/32 Nm");
-    Test.assertEqualMessage(0, $.AntBridge.torqueSteps(200, null), "no cadence, no torque");
-    Test.assertEqualMessage(0, $.AntBridge.torqueSteps(null, 80), "no watts, no torque");
-    Test.assertEqualMessage(0xFFFF, $.AntBridge.torqueSteps(600, 1), "absurd low rpm clamps at u16 full");
-    // Cohérence interne demandee par le profil : sur 1 s a 80 rpm, 1 tour
-    // entier + 133 milli-tours ; la difference cumulee faite par le recepteur
-    // (1018 pas) doit diviser par les 1,33 tours pour redonner ~764.
-    Test.assertEqualMessage(true, 1018 * 3 / 4 >= 760 && 1018 * 3 / 4 <= 770, "cumule / revolutions == torque field");
     return true;
 }
 
@@ -788,15 +672,13 @@ function radioSuffixCarriesRawBytes(logger as Test.Logger) as Boolean {
 
 (:test)
 function advanceCumOddTest(logger as Test.Logger) as Boolean {
-    // Revue du 2026-11-27 : en réel, watts x millisecondes n'est presque
-    // jamais divisible par 1000 (235 W x 512 ms = 120,32 J). Le & masquant
-    // exige un entier, donc le quotient doit etre arondi AVANT. Sans cela,
-    // selon le SDK, soit le cumul etait tronque, soit une exception levait a
-    // chaque integration - et le catch du BleManager avalait la fin de la
-    // trame courante, affamant le LEV sans un mot au journal.
-    Test.assertEqualMessage(120, $.AntBridge.advanceCum(0, 235, 512), "120.32 J: integer division truncates to 120");
-    Test.assertEqualMessage(117, $.AntBridge.advanceCum(0, 235, 500), "117.5 J truncates too - measured on the SDK 2026-11-27, no exception, no float reaches the mask");
-    Test.assertEqualMessage(119, $.AntBridge.advanceCum(65535, 235, 512), "still wraps: 65535+120 over 65536 is 119");
+    // Revue du 2026-11-27, reportee au cumul watts-tour (loi §40) : en réel,
+    // watts x milli-tours n'est presque jamais divisible par 60 000. Le &
+    // masquant exige un entier, donc le quotient doit etre tronque AVANT, sans
+    // exception ni flottant - le catch du BleManager avalerait la trame.
+    Test.assertEqualMessage(2, $.AntBridge.advanceCumWattRev(0, 235, 512), "2,005 w-milli-turns truncates to 2");
+    Test.assertEqualMessage(195, $.AntBridge.advanceCumWattRev(0, 235, 50000), "195,83 truncates too - no float reaches the mask");
+    Test.assertEqualMessage(194, $.AntBridge.advanceCumWattRev(65535, 235, 50000), "still wraps: 65535+195 over 65536 is 194");
     return true;
 }
 

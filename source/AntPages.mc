@@ -98,70 +98,34 @@ const RETRY_FRAMES = 5;
 // vélo se tait (~0,4/s).
 const PUMP_MIN_MS = 250;
 
-//! Instrumentation temporaire (monture de campagne, retiree une fois la
-//! question de la reception fermee) : une ligne d'etat complete, avec les
-//! compteurs radio par canal, toutes les 10 s.  Le journal de l'appareil
-//! tourne a ~5 ko : 10 s est le pas le plus court qui tienne dans les deux
-//! fichiers pour une epreuve de 4 minutes, et c'est ce qui donne assez de
-//! points pour lire une sortie contre le .FIT d'une montre qui enregistre a
-//! 1 Hz.  30 s avant la campagne de reception (sortie du 2026-11-27).
-const HB_MS = 20000;
+//! Battement d'etat dans le journal de l'appareil (une ligne complete, compteurs
+//! radio par canal).  Valeur produit : 30 s.  Ramene a 20 s pendant la campagne
+//! de reception (§7) pour aligner le journal sur le .FIT 1 Hz d'une montre —
+//! remis a 30 s au dépouillement H19 (§41), la question de la reception etant
+//! fermee.  Le journal ne tourne que s'il existe (cf. docs/BUILD.md) : sans
+//! fichier, un released install n'ecrit rien.
+const HB_MS = 30000;
 
-//! Banc de la phase E (docs/HANDOFF-ANT-BRIDGE.md §13), pas produit : wattage
-//! fixe posé sur la page 0x10 à la place de ce que dit le vélo.  -1 = éteint.
-//! Ce qui l'a demandé est mesuré le 2026-11-27 avec des numéros uniques : la
-//! montre ne voyait plus QUE notre pont (produit 21553, type 11 n° 4660), sa
-//! cadence suivait la nôtre à 1,04 et sans aucun trou sur 71 s, mais elle
-//! enregistrait 16-19 W là où nos octets portaient 40-80 W (rapport médian
-//! 0,24, corrélé 0,86).  Une valeur connue est la seule façon de séparer « la
-//! montre sait lire cette page » de « nos données varient et tombent à 0 ».
-//! À remettre à -1 dans le commit de dépouillement, avec HB_MS. Éteint pour le
-//! banc H (§19) : le mode démo fournit déjà une série connue et VARIANTE
-//! (sinus 100-260 W, période ~44 s), bien plus discriminante qu'une constante.
-//! Banc H9 (§26) : rallumé à 200 W CONNUS, comportement produit (BLE actif),
-//! pédalier tourné à la main vélo sur pied d'atelier — le facteur ~1/4 ne
-//! dépendre que de la présence BLE est exactement ce que ce banc juge.
-const TEST_WATTS = 200;
-
-//! Banc P1 (§38), pas produit : la sémantique de la page 0x10.  Vrai = conforme
-//! à la Table 8-1 — compteur d'événements incrémenté PAR TOUR DE PÉDALIER et
-//! couple cumulé/instantané en unités 1/32 N·m ; le profil ANT+ calcule la
-//! puissance moyenne à partir de ces champs (formules 5-8).  Faux = notre hack
-//! « power only » historique — compteur incrémenté par page et octets 4-7 en
-//! joules/watts bruts, accepté par certaines montres, jamais par d'autres.
-//! Le banc H17 juge la différence ; faux = retour exact au comportement H13.
-const CUM_SPEC = true;
-
-//! Banc H18 (dossier §39), pas produit : avec le mode conforme actif, que
-//! portent les octets 6-7 ?  H17 a montré que la montre, même pendant le flux
-//! BLE, accepte désormais nos pages et Lit ces octets COMME DES WATTS (elle a
-//! enregistré notre couple de 1/32 N.m tel quel : médiane power×cadence =
-//! 61 285 pour 61 120 attendus).  Vrai = watts aux octets 6-7 (le lecture
-//! « power only » que la montre applique, et que le Kenevo de référence
-//! suivait) ; faux = couple instantané conforme (comportement H17).  Si vrai
-//! donne ~200 W constants pendant le flux, c'est la forme produit définitive.
-const BP_WATTS_FIELD = true;
-
-//! Banc H19 (dossier §40), pas produit : l'echelle du champ cumule.  H18 a
-//! prouve que pendant le flux la montre ne lit PAS les octets 6-7 (ils
-//! portaient 200 constants, elle a ecrit ~660, et 0 a l'arret) : elle calcule
-//! a partir du RAPPORT difference cumulee / difference d'evenements, en LSB
-//! bruts.  Vrai = cumuler des « watts-tour » (le pas est watts x evenements
-//! exacts) pour que ce rapport rende directement les watts.  Faux = l'echelle
-//! conforme 1/32 N.m du profil (comportement H17/H18).
-const CUM_WATTREV = true;
+//! Banc des phases E/H9 (docs/HANDOFF-ANT-BRIDGE.md §13/§26) : wattage fixe
+//! posé sur la page 0x10 à la place de ce que dit le vélo.  -1 = éteint —
+//! ÉTEINT au dépouillement H19 (§41) : la page conforme (§40, loi « cumulée ÷
+//! événements ») rend les watts réels exactement, prouvé 200/200/200 au banc
+//! H19 sur pied d'atelier.  L'historique de ce banc (facteur 0,24 des sorties
+//! D-G) est expliqué par cette loi ; cf. §40.
+const TEST_WATTS = -1;
 
 class AntPages {
     //! Common Page 16 (0x10), Table 8-1 : compteur d'événement sur 7 bits
     //! (bit 7 = Pedal Differentiation, non supporté), octet 2 réservé à 0xFF
     //! faute de répartition gauche/droite, cadence en 1/tpm, et deux u16 petit
-    //! boutien dont le sens dépend du banc $.CUM_SPEC : couple cumulé et
-    //! couple instantané en 1/32 N·m (conforme), ou « joules » et watts bruts
-    //! (notre hack power-only — cf. AntBridge.emitBpPower).  Une cadence
-    //! inconnue est le 0xFF invalide de la table ; les deux u16 n'ont PAS de
-    //! marqueur invalide, donc une valeur absente s'écrit 0 (« on ne pédale
-    //! pas ») — mesuré sans effet sur le hack, le récepteur intégrait son
-    //! propre total.  Le mise en page est la même dans les deux modes.
+    //! boutien.  SENS MESURE, pas celui de la table : [1] compte les TOURS DE
+    //! MANIVELLE, [4-5] cumule des « watts-tour » et [6-7] porte les watts —
+    //! ce recepteur (epix, profil e_bike) calcule sa puissance comme Δcumulée ÷
+    //! Δévénements et ne lit pas [6-7] pendant son activité BLE ; la page doit
+    //! rester interne-coherente pour etre acceptee (loi §40, preuve H17-H19).
+    //! Une cadence inconnue est le 0xFF invalide de la table ; les deux u16
+    //! n'ont PAS de marqueur invalide, donc une valeur absente s'écrit 0
+    //! (« on ne pédale pas »), et sans cadence ni cumule ni tour ne compte.
     public static function bpPowerPage(eventCount as Number, cadenceRpm as Number?, cumField as Number, instantField as Number?) as Array<Number> {
         var cad = cadenceRpm;
         if (cad == null) {
@@ -463,8 +427,8 @@ function bpPowerPageLayoutTest(logger as Test.Logger) as Boolean {
     Test.assertEqualMessage(0, p[1] & 0x80, "bit 7 Pedal Differentiation unsupported");
     Test.assertEqualMessage(0xFF, p[2], "no left/right split");
     Test.assertEqualMessage(60, p[3], "cadence in rpm");
-    Test.assertEqualMessage(300, p[4] + (p[5] << 8), "cumulative field u16 LE (J or 1/32 N.m.rad)");
-    Test.assertEqualMessage(140, p[6] + (p[7] << 8), "instantaneous field u16 LE (W or 1/32 N.m)");
+    Test.assertEqualMessage(300, p[4] + (p[5] << 8), "cumulative field u16 LE, watts-turn (measured law)");
+    Test.assertEqualMessage(140, p[6] + (p[7] << 8), "instantaneous watts u16 LE");
     return true;
 }
 
