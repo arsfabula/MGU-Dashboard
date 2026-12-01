@@ -516,8 +516,10 @@ class AntBridge {
             var rev = $.AntBridge.advanceCrankRev(_crankRem, cadence, dt);
             _crankRem = rev[0] as Number;
             _bpEvent = (_bpEvent + rev[1]) & 0x7F;
-            ch.send($.AntPages.bpPowerPage(_bpEvent, cadence, _cumTorque,
-                                           $.AntBridge.torqueSteps(watts, cadence)));
+            // Banc H18 (§39) : la montre lit 6-7 comme des watts (H17 prouvé)
+            // - lui rendre les watts, le cumul et l'evenement restant conformes.
+            var instField = $.BP_WATTS_FIELD ? watts : $.AntBridge.torqueSteps(watts, cadence);
+            ch.send($.AntPages.bpPowerPage(_bpEvent, cadence, _cumTorque, instField));
             return;
         }
         _cumJoules = $.AntBridge.advanceCum(_cumJoules, watts, dt);

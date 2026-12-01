@@ -2137,3 +2137,55 @@ d'émission, et bruit.
 - **P4 (evidence gratuite à demander)** : si l'utilisateur enregistre aussi des activités sur l'edge
   pendant ces tests, lire le .FIT de l'edge : si LUI voit des watts corrects, l'air est innocenté et
   tout converge vers le pipeline de la montre dérivant du cumul.
+
+## 39. Banc H17 jugé : le bruit était un verdict de rejet — la cohérence interne de la page ouvre l'acceptation, et la montre lit [6-7] comme des watts (2026-12-01, 17:37-17:41 heure montre)
+
+Profil « Vélo électrique » SANS champ MGU Dash de production (première épreuve propre de ce profil),
+montage h17 (CUM_SPEC=true : événement par tour de pédalier, cumul en 1/32 N.m, couple instantané
+aux octets 6-7), TEST_WATTS=200. .FIT `25258956452` (171 points, émetteurs = les nôtres seuls),
+journal `v0.benchH17-MGUDASH.TXT` (3 674 octets, intact).
+
+### Déroulé (journaux couplés, alignement ±40 s par corrélation de cadence)
+
+- Journal t=162-304 : pas de flux (rx1≤3) — le FD6D ne start à envoyer qu'à t≈330-340 (rx1 30→313,
+  émission pompet à ~6,5/s). Le conflit de maître du §37 est bien éteint : l'edge a son flux.
+- Le pédalage réel (fit cad 64-100, p 488-2008) couvre tout le .FIT, donc **tout l'échantillonnage
+  utile tombe dans la fenêtre de flux** (alignement 302-340 selon les corrélations).
+
+### Résultat — deux faits nouveaux, tous deux solides
+
+1. **La montre suit nos octets pendant le flux.** À l'arrêt : 0 enregistré (nos octets : couple 0 sans
+   cadence). En pédalant : 500-2000. Plus aucun estimateur erratique : le comportement « bruit 31-286 »
+   des bancs H12-H14 a DISPARU quand la page est devenue interne-cohérente (compteur par tour +
+   cumul en unités du profil). Le bruit était donc bien un **verdict de rejet** de la page, pas une
+   corruption radio des trames.
+2. **Elle lit les octets 6-7 COMME DES WATTS, sans appliquer les formules 5-8.** Preuve
+   quantitative : sur les 120 points pédalés, médiane de puissance×cadence = **61 285** pour
+   **61 120** attendus (32·60·200/2π : la valeur de notre octet couple multipliée par la cadence —
+   à 0,3 %). Si la montre calculait la puissance depuis le cumulé (formules 7-8), elle aurait écrit
+   ~200 ; si elle lisait le couple et le multipliait par ω, ~200 encore. Elle recopie 6-7 en watts.
+
+### Verdict P1
+
+La lecture « la montre dérive la puissance du cumul » est **réfutée**. Mais P1 a livré bien plus :
+la **cohérence interne de la page est la porte d'acceptation**. C'est l'explication unifiée de toute
+la campagne : fenêtre propre, hack incohérent accepté quand même (pas de vérification sans activité
+BLE) ; flux actif + hack incohérent ⇒ rejet ⇒ estimateur ; flux actif + page cohérente ⇒ accepté,
+lecture power-only des octets 6-7. Le Kenevo de référence avait cette cohérence — c'est probablement
+tout ce qui le distinguait.
+
+### Banc H18 — la forme produit probable (monté, sideloadé md5 `2C7B9EFC…`, marqueur `APP h18`)
+
+Une ligne de plus : `BP_WATTS_FIELD=true` — cumul et événement restent conformes, mais les octets 6-7
+portent les **watts**. Si la montre lit 6-7 comme des watts (fait 2) et accepte la page (fait 1), elle
+doit enregistrer **~200 constants pendant le flux**.
+
+| .FIT H18 | Conclusion | Suite |
+|---|---|---|
+| ~200 pendant le flux | loi confirmée, correctif produit trouvé | dépouillement, sortie réelle, publication |
+| bruit 31-286 | l'acceptation ne suffisait pas | P2 (débit, coexistence) |
+| 0/trous | rejet redevenu refus | réexamen (cad de la page, capacités) |
+
+Protocole : comme H17, mais attention — le FD6D a mis ~2,5 min à starter ses trames après l'allumage ;
+pédaler ~3 min APRÈS ce délai, s'arrêter avant 4 min (rotation du journal). Dans le journal, [6-7] est
+revenu à l'échelle watts (`c8.00`=200) et [1] avance d'environ 1 par tour — attendu.

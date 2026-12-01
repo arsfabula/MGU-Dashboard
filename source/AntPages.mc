@@ -132,6 +132,16 @@ const TEST_WATTS = 200;
 //! Le banc H17 juge la différence ; faux = retour exact au comportement H13.
 const CUM_SPEC = true;
 
+//! Banc H18 (dossier §39), pas produit : avec le mode conforme actif, que
+//! portent les octets 6-7 ?  H17 a montré que la montre, même pendant le flux
+//! BLE, accepte désormais nos pages et Lit ces octets COMME DES WATTS (elle a
+//! enregistré notre couple de 1/32 N.m tel quel : médiane power×cadence =
+//! 61 285 pour 61 120 attendus).  Vrai = watts aux octets 6-7 (le lecture
+//! « power only » que la montre applique, et que le Kenevo de référence
+//! suivait) ; faux = couple instantané conforme (comportement H17).  Si vrai
+//! donne ~200 W constants pendant le flux, c'est la forme produit définitive.
+const BP_WATTS_FIELD = true;
+
 class AntPages {
     //! Common Page 16 (0x10), Table 8-1 : compteur d'événement sur 7 bits
     //! (bit 7 = Pedal Differentiation, non supporté), octet 2 réservé à 0xFF
