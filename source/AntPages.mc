@@ -142,6 +142,15 @@ const CUM_SPEC = true;
 //! donne ~200 W constants pendant le flux, c'est la forme produit définitive.
 const BP_WATTS_FIELD = true;
 
+//! Banc H19 (dossier §40), pas produit : l'echelle du champ cumule.  H18 a
+//! prouve que pendant le flux la montre ne lit PAS les octets 6-7 (ils
+//! portaient 200 constants, elle a ecrit ~660, et 0 a l'arret) : elle calcule
+//! a partir du RAPPORT difference cumulee / difference d'evenements, en LSB
+//! bruts.  Vrai = cumuler des « watts-tour » (le pas est watts x evenements
+//! exacts) pour que ce rapport rende directement les watts.  Faux = l'echelle
+//! conforme 1/32 N.m du profil (comportement H17/H18).
+const CUM_WATTREV = true;
+
 class AntPages {
     //! Common Page 16 (0x10), Table 8-1 : compteur d'événement sur 7 bits
     //! (bit 7 = Pedal Differentiation, non supporté), octet 2 réservé à 0xFF

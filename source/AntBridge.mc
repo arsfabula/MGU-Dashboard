@@ -392,14 +392,32 @@ class AntBridge {
     //! Le reste s'accumule en milli-tours pour que le compte sorte du même pas
     //! que le couple cumulé — c'est la cohérence interne que le profil exige
     //! (formules 5-8 : puissance moyenne = Δcouple cumulé sur Δevento-période).
-    //! Boucle à 7 bits comme le masque de la page.
+    //! Boucle à 7 bits comme le masque de la page.  Rend [reste, événements,
+    //! milli-tours écoulés] : le troisième terme sert au cumul « watts-tour »
+    //! du banc H19 (§40) — le Δcum doit utiliser EXACTEMENT les milli-tours
+    //! qui ont produit les événements, reste compris, pour que le rapport
+   //! Δcum/Δévènements soit exactement les watts.
     public static function advanceCrankRev(rem as Number, rpm as Number?, dtMs as Number) as Array {
         var f = rpm;
         if (f == null || f <= 0 || dtMs <= 0) {
-            return [rem, 0];
+            return [rem, 0, 0];
         }
         var total = rem + f * dtMs;
-        return [total % 60000, (total / 60000) & 0x7F];
+        return [total % 60000, (total / 60000) & 0x7F, total - (total % 60000)];
+    }
+
+    //! Banc H19 (§40) : le cumul en « watts-tour » — le pas est la puissance
+    //! fois les milli-tours exacts qui ont fait les événements, divisé par
+    //! 60 000 : tout récepteur qui divise Δcumulée par Δévénements retrouve
+    //! les watts, quelle que soit l'échelle LSB qu'il croit lire.  Troncature
+    //! entière < 1 W par intervalle ; borne w·milli ≤ 600·306 000 = 1,8e8.
+    public static function advanceCumWattRev(cum as Number, watts as Number?, milliRev as Number) as Number {
+        var w = watts;
+        var m = milliRev;
+        if (w == null || m == null || m <= 0) {
+            return cum;
+        }
+        return (cum + (w * m) / 60000) & 0xFFFF;
     }
 
     //! Couple instantané Table 8-1, unités 1/32 N.m : τ·32 = 32·W·60/(2πf) =
@@ -512,10 +530,17 @@ class AntBridge {
         var watts = $.AntBridge.benchWatts(_heldW, $.TEST_WATTS);
         var cadence = $.AntBridge.gate(_model.cadenceRpm, fresh);
         if ($.CUM_SPEC) {
-            _cumTorque = $.AntBridge.advanceCumTorque(_cumTorque, watts, dt, cadence);
             var rev = $.AntBridge.advanceCrankRev(_crankRem, cadence, dt);
             _crankRem = rev[0] as Number;
             _bpEvent = (_bpEvent + rev[1]) & 0x7F;
+            if ($.CUM_WATTREV) {
+                // Banc H19 (§40) : echelle « watts-tour » — le rapport que la
+                // montre calcule (H18 : elle derive de cumule/evenements, ne
+                // lit pas 6-7) doit rendre les watts directement.
+                _cumTorque = $.AntBridge.advanceCumWattRev(_cumTorque, watts, rev[2] as Number);
+            } else {
+                _cumTorque = $.AntBridge.advanceCumTorque(_cumTorque, watts, dt, cadence);
+            }
             // Banc H18 (§39) : la montre lit 6-7 comme des watts (H17 prouvé)
             // - lui rendre les watts, le cumul et l'evenement restant conformes.
             var instField = $.BP_WATTS_FIELD ? watts : $.AntBridge.torqueSteps(watts, cadence);
@@ -626,17 +651,39 @@ function advanceCrankRevTest(logger as Test.Logger) as Boolean {
     var r = $.AntBridge.advanceCrankRev(0, 60, 1000);
     Test.assertEqualMessage(0, r[0], "60 rpm x 1 s is exactly one turn, nothing left");
     Test.assertEqualMessage(1, r[1], "one crank event");
+    Test.assertEqualMessage(60000, r[2], "60 000 milli-turns made that event");
     var r2 = $.AntBridge.advanceCrankRev(0, 80, 2000);
-    Test.assertEqualMessage(16000, r2[0], "2.266 turns leaves .266 turn in milli-turns");
+    Test.assertEqualMessage(40000, r2[0], "2.666 turns leaves .666 turn in milli-turns");
     Test.assertEqualMessage(2, r2[1], "two crank events over 2 s at 80 rpm");
+    Test.assertEqualMessage(120000, r2[2], "only the whole turns are counted, not the remainder");
     var r3 = $.AntBridge.advanceCrankRev(59999, 60, 1000);
-    Test.assertEqualMessage(0, r3[0], "the leftover carries over and completes");
-    Test.assertEqualMessage(2, r3[1], "59999 milli-turns + 60000 = 2 events");
+    Test.assertEqualMessage(59999, r3[0], "the carried-over turn completes one event, one is left over");
+    Test.assertEqualMessage(1, r3[1], "59999 + 60000 milli-turns is 1 whole turn");
+    Test.assertEqualMessage(60000, r3[2], "the delta is what the events consumed");
     var r4 = $.AntBridge.advanceCrankRev(123, null, 1000);
     Test.assertEqualMessage(123, r4[0], "no cadence: the remainder waits untouched");
     Test.assertEqualMessage(0, r4[1], "no event");
+    Test.assertEqualMessage(0, r4[2], "no milli-turns consumed");
     var r5 = $.AntBridge.advanceCrankRev(0, 7680, 1000);
     Test.assertEqualMessage(0, r5[1], "128 turns wraps inside the 7-bit mask");
+    return true;
+}
+
+(:test)
+function advanceCumWattRevTest(logger as Test.Logger) as Boolean {
+    // Banc H19 (section 40) : cumul en watts-tour, le rapport
+    // delta cumule / delta evenements doit rendre les watts exactement.
+    // 200 W sur 60 000 milli-tours = 1 tour = +200.
+    Test.assertEqualMessage(200, $.AntBridge.advanceCumWattRev(0, 200, 60000), "200 W x one turn = 200");
+    Test.assertEqualMessage(200, $.AntBridge.advanceCumWattRev(0, 200, 30000), "half a turn, half the watts-turn");
+    Test.assertEqualMessage(100, $.AntBridge.advanceCumWattRev(100, null, 60000), "no watts, no advance");
+    Test.assertEqualMessage(100, $.AntBridge.advanceCumWattRev(100, 200, 0), "no milli-turns, no advance");
+    var wrapped = $.AntBridge.advanceCumWattRev(65500, 200, 60000);
+    Test.assertEqualMessage((65500 + 200) & 0xFFFF, wrapped, "wraps at 65536");
+    // Le rapport, sur un intervalle, est exactement la puissance : 2 tours et
+    // 400 watts-tour, divises par 2 tours, font 200.
+    var cum = $.AntBridge.advanceCumWattRev(0, 200, 120000);
+    Test.assertEqualMessage(200, cum / 2, "cumule / evenements = watts, the receiver's arithmetic");
     return true;
 }
 

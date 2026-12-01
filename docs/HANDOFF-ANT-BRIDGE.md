@@ -2189,3 +2189,52 @@ doit enregistrer **~200 constants pendant le flux**.
 Protocole : comme H17, mais attention — le FD6D a mis ~2,5 min à starter ses trames après l'allumage ;
 pédaler ~3 min APRÈS ce délai, s'arrêter avant 4 min (rotation du journal). Dans le journal, [6-7] est
 revenu à l'échelle watts (`c8.00`=200) et [1] avance d'environ 1 par tour — attendu.
+
+## 40. Banc H18 jugé : la montre ne lit PAS les octets 6-7 pendant le flux — elle calcule « cumulé ÷ événements » ; le facteur 0,2 historique tombe du même coup (2026-12-01, 18:42-18:45 heure montre)
+
+Montage h18 (CUM_SPEC=true, BP_WATTS_FIELD=true : cumul et événements conformes, **watts aux octets
+6-7**), TEST_WATTS=200, profil « Vélo électrique » propre. .FIT `25259792826` (131 points), journal
+`v0.benchH18-MGUDASH.TXT` (2 403 octets, intact, marqueur `APP h18`, flux rx1 jusqu'à 214).
+
+### Les deux faits du banc
+
+1. **Le journal prouve l'émission** : la page brute portait `p=10.[evt].ff.[cad].[cum].c8.00` — les
+   octets 6-7 = 200 W en permanence (le `W=…,200` du canal le confirme), y compris à l'arrêt.
+2. **Le .FIT ignore ces octets** : à l'arrêt, puissance 0 enregistrée — alors que [6-7]=200 était
+   émis. En pédalant, 0/662/1459, et la médiane de puissance×cadence = **65 024** pour **61 120**
+   attendus du rapport Δcumulée/Δévénements en LSB bruts (même valeur qu'H17, à la dérive près du
+   pédalage à la main).
+
+### Ce que §39 avait mal conclu — et pourquoi
+
+H17 avait rendu [6-7] égal, par construction, à Δcumulée/Δévénements (le couple instantané d'une page
+interne-cohérente EST ce rapport) : les deux lectures étaient indiscernables, la « preuve de recopie »
+était un artefait de notre propre construction. H18 les sépare et décide : pendant le flux, la montre
+**dérive** la puissance du rapport cumulé/événements — et ne recopie pas 6-7. Le fait 1 de §39
+(acceptation par cohérence interne) tient toujours : c'est lui qui a fait disparaître l'estimateur.
+
+### Loi unifiée v2 (couvre enfin TOUT, y compris les sorties D-G)
+
+- Sans activité BLE de l'edge : pas de vérification ni de calcul — recopie brute de [6-7] (les 199/200
+  exacts des fenêtres propres, avec n'importe quelle encoding).
+- Avec flux, page incohérente (événement par page) : rejet → estimateur GPS (le « bruit » H12-H14).
+- Avec flux, page cohérente : acceptée, et puissance = **Δcumulée ÷ Δévénements en LSB bruts**.
+- Bonus décisif : le facteur **0,24 mesuré des sorties D-G réelles** s'explique par cette loi avec
+  l'encoding d'alors — cumulé en joules, événements par page : rapport = W × secondes-par-page ≈
+  W × 0,24 à ~4 pages/s. La dernière constante inexpliquée de la campagne tombe.
+
+### Banc H19 — la forme produit en devenir (montée, sideloadée md5 `13118A0A…`, marqueur `APP h19`)
+
+`CUM_WATTREV=true` : le pas de cumul est **watts × milli-tours exacts / 60 000**, calculé sur les
+milli-tours qui ont produit les événements (Δ identiques, rapport exact) : tout récepteur qui divise
+Δcumulée par Δévénements retrouve **directement les watts**, quelle que soit l'échelle LSB qu'il croit
+lire. Événements par tour et [6-7]=watts inchangés.
+
+| .FIT H19 | Conclusion | Suite |
+|---|---|---|
+| ~200 en pédalant, 0 à l'arrêt | loi v2 confirmée, forme produit trouvée | dépouillement, sortie réelle, publication |
+| encore ~61 000/cadence | l'échelle du rapport n'est pas libre | relecture du LSB attendu (1/32 figé ?) puis pages 0x0B/0x18 |
+| estimateur revenu | régression d'acceptation | réexamen page à page |
+
+Protocole inchangé : flux d'abord (le FD6D met ~2,5 min à starteer), ~3 min de pédalage, finir avant
+4 min. Dans le journal, les octets 4-5 (cumul) avancent d'environ 200 par tour — attendu.
