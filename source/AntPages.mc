@@ -123,24 +123,36 @@ const HB_MS = 20000;
 //! dépendre que de la présence BLE est exactement ce que ce banc juge.
 const TEST_WATTS = 200;
 
+//! Banc P1 (§38), pas produit : la sémantique de la page 0x10.  Vrai = conforme
+//! à la Table 8-1 — compteur d'événements incrémenté PAR TOUR DE PÉDALIER et
+//! couple cumulé/instantané en unités 1/32 N·m ; le profil ANT+ calcule la
+//! puissance moyenne à partir de ces champs (formules 5-8).  Faux = notre hack
+//! « power only » historique — compteur incrémenté par page et octets 4-7 en
+//! joules/watts bruts, accepté par certaines montres, jamais par d'autres.
+//! Le banc H17 juge la différence ; faux = retour exact au comportement H13.
+const CUM_SPEC = true;
+
 class AntPages {
-    //! Common Page 16 (0x10) - Power Only, Table 8-1 : compteur d'événement sur
-    //! 7 bits (bit 7 = Pedal Differentiation, non supporté), octet 2 réservé à
-    //! 0xFF faute de répartition gauche/droite, cadence en 1/tpm, puissance
-    //! cumulée et instantanée en u16 petit boutien.  Une cadence inconnue est
-    //! le 0xFF invalide de la table ; les deux u16 n'ont PAS de marqueur
-    //! invalide, donc une puissance absente s'écrit 0 W (« on ne pédale pas »)
-    //! — mesuré sans effet, le récepteur intègre lui-même le cumul.
-    public static function bpPowerPage(eventCount as Number, cadenceRpm as Number?, cumJoules as Number, watts as Number?) as Array<Number> {
+    //! Common Page 16 (0x10), Table 8-1 : compteur d'événement sur 7 bits
+    //! (bit 7 = Pedal Differentiation, non supporté), octet 2 réservé à 0xFF
+    //! faute de répartition gauche/droite, cadence en 1/tpm, et deux u16 petit
+    //! boutien dont le sens dépend du banc $.CUM_SPEC : couple cumulé et
+    //! couple instantané en 1/32 N·m (conforme), ou « joules » et watts bruts
+    //! (notre hack power-only — cf. AntBridge.emitBpPower).  Une cadence
+    //! inconnue est le 0xFF invalide de la table ; les deux u16 n'ont PAS de
+    //! marqueur invalide, donc une valeur absente s'écrit 0 (« on ne pédale
+    //! pas ») — mesuré sans effet sur le hack, le récepteur intégrait son
+    //! propre total.  Le mise en page est la même dans les deux modes.
+    public static function bpPowerPage(eventCount as Number, cadenceRpm as Number?, cumField as Number, instantField as Number?) as Array<Number> {
         var cad = cadenceRpm;
         if (cad == null) {
             cad = $.INVALID;
         }
-        var w = watts;
+        var w = instantField;
         if (w == null) {
             w = 0;
         }
-        var cum = cumJoules;
+        var cum = cumField;
         if (cum == null) {
             cum = 0;
         }
@@ -432,8 +444,8 @@ function bpPowerPageLayoutTest(logger as Test.Logger) as Boolean {
     Test.assertEqualMessage(0, p[1] & 0x80, "bit 7 Pedal Differentiation unsupported");
     Test.assertEqualMessage(0xFF, p[2], "no left/right split");
     Test.assertEqualMessage(60, p[3], "cadence in rpm");
-    Test.assertEqualMessage(300, p[4] + (p[5] << 8), "cumulative power u16 LE, in J");
-    Test.assertEqualMessage(140, p[6] + (p[7] << 8), "instantaneous power u16 LE, in W");
+    Test.assertEqualMessage(300, p[4] + (p[5] << 8), "cumulative field u16 LE (J or 1/32 N.m.rad)");
+    Test.assertEqualMessage(140, p[6] + (p[7] << 8), "instantaneous field u16 LE (W or 1/32 N.m)");
     return true;
 }
 
