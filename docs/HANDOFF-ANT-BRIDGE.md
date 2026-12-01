@@ -2026,3 +2026,57 @@ sortie réelle 5-10 minutes, profil « Vélo électrique », avec TEST_WATTS=200
 .FIT enregistre du 200 constant pendant le roulage → lecture 2, produit conforme, dépouillement et
 publication. Si c'est du bruit mêlé → lecture 1, et l'attaque devient la réduction du flux ( banc H15
 : souscrire RX1 seul, 4→1).
+
+## 37. « Longue sortie » jugée : la plausibilité est morte, le flux tue nos watts même en sortie réelle — et la découverte du MGU Dash de production sur l'epix change le coupable probable (2026-12-01, 10:06-10:18 heure montre)
+
+Montage H13 inchangé (md5 `A9E4E648…`, TEST_WATTS=200), profil « Vélo électrique » (2/28),
+.FIT `25254396861` (695 points, une seule paire d'émetteurs : la nôtre). L'utilisateur a dû
+éteindre/rallumer le FD6D pendant la sortie (instabilité de connexion — voir la découverte plus bas).
+Segments (détection automatique des paliers 195-205) :
+
+- 10:06:35-10:07:01, FD6D allumé : bruit (méd 47).
+- **10:07:02-10:08:43, FD6D ÉTEINT : 199/200 exacts** pendant ~100 s (modèle edge périmé, pages au
+  marqueur invalide — la montre lit nos octets à la virgule quand rien ne circule en BLE).
+- **10:08:44-10:18:05, FD6D RALLUMÉ, vraie sortie : puissance bruit (méd 31, max 286) pendant que
+  la cadence réelle est enregistrée (méd 79, max 116)** — 562 points.
+- 10:18:06-09 : 200 exacts (flux arrêté).
+
+### Verdict 1 — la lecture « contrôle de plausibilité » (§36) est morte
+
+En sortie réelle, avec données réellement cohérentes (vélo qui roule, cadence 79 rpm, nos pages
+200 W), le profil e_bike_fitness rejette quand même nos watts et enregistre un estimateur (31 W
+médian — allure d'estimation GPS). Le §36 avait prédit l'inverse pour cette lecture ; elle ne survit
+pas. La lecture « radio » (l'activité BLE autour du flux corrompt le champ puissance côté montre)
+reste seule debout. Le Kenevo continue de montrer la voie : mêmes canaux, même profil, pas de BLE
+partout ailleurs → puissance exacte.
+
+### Découverte de l'utilisateur — et son poids
+
+En fin de sortie, l'utilisateur a trouvé que **le profil « Vélo électrique » de l'epix contenait un
+champ MGU Dash de PRODUCTION activé**. Conséquences :
+
+1. La montre, via ce champ, se connecte elle-même au FD6D en BLE. **Pendant toute la campagne, deux
+   maîtres (edge et epix) se sont disputés le FD6D** — ça explique l'instabilité de connexion
+   rapportée, et ça rétro-active sur les bancs : « ter » propre = l'edge n'avait PAS la connexion
+   (c'est l'epix qui l'avait ; d'où age immense sur le journal edge et pages invalides). Les
+   fenêtres « lien ouvert sans traffic » que nous jugions innocentes étaient peut-être des fenêtres
+   « edge déconnecté, montre connectée ».
+2. Le coupable radio se déplace : ce n'est plus forcément le BLE de l'edge (le flux FD6D→edge),
+   c'est peut-être **le BLE de la MONTRE (flux FD6D→epix, invisible comme capteur car c'est
+   l'application de champ, pas un appairage capteur)**. Un flux BLE reçu par la montre elle-même
+   pendant qu'elle consomme nos octets ANT+ — l'interférence serait locale à la montre, ce qui
+   collerait mieux avec l'intégrité de la cadence (nos trames ANT+ arrivent intactes, c'est le
+   pipeline de la montre qui serait dérangé par sa propre activité BLE).
+
+### Prochain test, un variable, décisif (H16)
+
+1. Retirer le champ MGU Dash des dispositions de TOUS les profils testés (l'utilisateur doit dire
+   dans lesquels il était : « Vélo électrique », et « e-bike » anglais ? « Cyclisme » ? — cela
+   rétro-active sur toute la validité des bancs passés) ; vérifier qu'aucun appareil FD6D n'est
+   appairé côté montre.
+2. Refaire la même mini-sortie (5-10 min) avec le montage actuel (TEST 200) :
+
+| Résultat | Conclusion |
+|---|---|
+| 200 constants pendant le roulage, FD6D allumé connecté à l'edge | **tout le bruit de la campagne venait du BLE montre↔FD6D**. Règle d'architecture produit : un seul maître — l'edge. Dépouillement, sortie réelle, publication. |
+| toujours bruit | le flux FD6D→edge suffit à corrompre (interférence dans l'air de la montre ou coexistence edge). Attaque : H15 (souscrire RX1 seul), puis périodes/débits. |
