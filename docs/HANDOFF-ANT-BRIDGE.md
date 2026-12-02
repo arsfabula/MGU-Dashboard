@@ -2323,3 +2323,141 @@ du profil 47) est éteint par l'encodage : événement par tour + cumul watts-to
 3. Version du manifest à la publication ; la question Beta/enregistreur (P4) est sans objet pour le
    diagnostic — ne resterait pertinente que pour du support futur.
 4. Une sortie sur le build de publication (après retrait de l'instrumentation) avant mise en ligne.
+
+
+## 43. Gate enduro jugée : le champ ne tient pas sur 22 produits, le bloc ANT+ est exclu de leur compilation — deux binaires, une seule source (2026-12-02)
+
+### Ce qui était mesuré et ce qui a été fait
+
+§41 ouvrait la gate, §42 la laissait à 34 868 o pour 32 768. Le chiffre n'est pas une
+opinion : un champ de données doit tenir dans la mémoire réservée au type d'app
+`datafield` de chaque produit déclaré par `manifest.xml`. Cette réserve vient de la table
+du SDK (`com/garmin/monkeybrains/devices/devices.xml` dans `monkeybrains.jar`) : 48
+produits sont à 32 768 o ou moins, le reste monte jusqu'à 1 Mo (Edge). L'audit des 139
+produits du manifest (`tools/memory-audit.py`, ~15 min, 139 compilations) a rendu le
+constat exact sur `702b1f2` : **22 produits dépassent, 117 passent**. Les 22 : d2air,
+enduro, fenix6, fenix6s, fenixchronos, fr245, fr55, instinct2, instinct2s, instinct2x,
+instinctcrossover, legacyherocaptainmarvel, legacyherofirstavenger, legacysagadarthvader,
+legacysagarey, venud, venusq, venusqm, vivoactive3m, vivoactive3mlte, vivoactive4,
+vivoactive4s — tous entre 34 867 et 34 874 o, donc à ~2 100 o près hors jeu. Aucune
+économie de quelques octets n'y change rien ; les candidates mesurées
+rejetées étaient FitContributor (−3 369 o, mais les champs développeur `.FIT` sont ce que
+P4 vient chercher), l'écran de recherche animé, le logo MGU, le journal.
+
+Decision du partenaire, gardée telle quelle : **ces 22 produits restent au manifest**, ils
+compilent un binaire **sans le bloc ANT+**. Le pont est la seule fonctionnalité dont le
+débit dépend (il émet 8 trames/s sur deux canaux ANT+) et la seule qui se coupe sans
+tocoucher au reste.
+
+### Le mécanisme, et la liste générée
+
+`AntBridge.mc`, `AntChannel.mc`, `AntPages.mc` — classes, constantes **et** leurs fonctions
+`(:test)` — portent `(:antx)`. `source/AntBridgeNo.mc` est `(:noantx)` : même nom de
+classe, même surface d'appel (`initialize`/`start`/`onBleFrame`/`onIdleBeat`/`stop`),
+corps vides, `isSupported()` faux. `monkey.jungle` les départage :
+
+```
+base.excludeAnnotations = noantx
+enduro.excludeAnnotations = antx     # …une ligne par produit mesuré trop grand
+```
+
+Dans un binaire donné il n'existe donc qu'une seule classe `AntBridge` : `EbikeField` et
+`BleManager` ne changent pas d'un caractère. Le point non évident, vérifié par la sonde :
+deux classes homonymes aux annotations exclusives compilent ; sans le jungle le compilateur
+dit `Redefinition of '$.AntBridge'` — c'était l'état rouge voulu entre les deux tâches.
+
+La liste des 22 n'est **pas écrite à la main** : `tools/memory-gate.py` lit la table du SDK
+pour expliquer la contrainte, et écrit le bloc entre marqueurs à partir du CSV de l'audit.
+La règle « produits dont la limite est ≤ 32 768 » avait d'abord donné **25** lignes : trois
+produits à la même limite — `instinct3solar45mm`, `instincte40mm`, `instincte45mm` — font
+**25 296 o**, parce que la taille dépend du produit (bits de ressources, API), pas seulement
+des sources. Retenir la table aurait supprimé un pont ANT+ fonctionnel sur trois montres
+qui le font tenir. La règle est donc la mesure ; la table ne sert plus qu'à rappeler en
+commentaire, dans le bloc, les 3 produits à petite limite qui passent aujourd'hui — ce sont
+eux où la place manquera en premier. `--check` sort 1 si le bloc a dérivé.
+
+### Ce que perd un produit exclu, et ce qui est gardé
+
+Le pont (donc les trames ANT+ émises), le journal d'appareil — les lignes `HB`/`OPEN`
+vivent à l'intérieur du pont, il ne reste que la ligne `APP`, qui n'affiche plus de champ
+`bridge=` puisqu'elle n'aurait rien à mesurer — et l'entrée « ANT+ Bridge » du réglage,
+gardée par `AntBridge.isSupported()`. La propriété `cfgBridge` reste déclarée dans
+`resources/settings.xml` : elle est encore visible depuis l'appli téléphone, sans effet sur
+ces montres. Tout le reste est intact : affichage BLE, mode démo, champs développeur
+`.FIT`, écran de recherche avec logo et barre animée.
+
+### Ce que la preuve a trouvé — `_speed`
+
+Le contrôle promis était « le `.prg.debug.xml` d'un produit exclu ne doit plus nommer le
+bloc ANT+ ». Il a d'abord échoué : `enduro` portait encore
+
+```
+<entry filename="…\source\AntPages.mc" lineNum="719" parent="globals" symbol="_speed"/>
+```
+
+`_speed` (`AntPages.mc:719`) est l'utilitaire qui décode une vitesse dans les tests de
+pages : `(:test)` n'était posé que sur les fonctions de test, pas sur ce helper qu'elles
+appellent. C'était la seule déclaration top-level des trois fichiers sans `(:antx)` —
+64 annotées, une oubliée. Elle partait dans les 22 produits, ~60 o de code mort et un
+contrôle faux. Corrigé, et `tools/ant-annotations-check.py` devient la preuve de
+complétude : 12 / 8 / 45 declarations annotees, 0 oubli. Le plan était trop large (« ne
+plus nommer AntPages ») : un commentaire de code passe dans le `<documentation>` du
+debug.xml, ce qui n'est pas du code. Le contrôle retenu est double — aucun symbole `Ant*`
+dans le binaire exclu, et présence attendue dans un binaire à pont.
+
+### Chiffres après le changement (même SDK, 9.3.0)
+
+| produit | avant (`702b1f2`) | après | limite |
+|---|---|---|---|
+| enduro (exclu) | 34 867 | **26 049** | 32 768 → marge 6 719 |
+| edgeexplore (avec pont) | 34 874 | 35 037 | 1 048 576 |
+
+Les 163 o de plus sur le binaire à pont sont les gardes `isSupported()` et le constructeur
+de la ligne `APP` : à payer une fois pour que le réglage et la marque disent la vérité sur
+les deux arbres. Le debug.xml d'enduro ne contient plus aucune occurrence de `AntPages`,
+`AntChannel`, `AntSchedule` ; `AntBridgeNo` est présent. Celui d'edgeexplore : 109 / 134 /
+58. Les deux variantes compilent avec leurs tests (`-d edge1060 -t -l 2`,
+`-d enduro -t -l 2`) — la seconde est ce qui prouve que les 28 fonctions `(:test)` partent
+bien avec leurs classes ; la suite Run No Evil n'a jamais tourné ici (pas de simulateur),
+la preuve reste la compilation des deux arbres, la taille, et les symboles.
+
+### Preuve de publication (l'audit des 139 produits, arbre `d8144d0`)
+
+Deux campagnes de compilation, chacune dans son rôle :
+
+* **config publiée** — `python tools/memory-audit.py --out gate.csv` : 139 produits,
+  **0 dépassement, 0 échec**. Le plus gros binaire publié est à 35 037 o (`descentmk1`,
+  `edgeexplore`, `gpsmap66` — limite Edge 1 Mo), les produits exclus à 26 049 o
+  (marge 6 719 sur 32 768).
+* **contre-factuel** — `--bridge --only <les 22>` : **les 22 passent tous à
+  35 030 o** (35 037 pour `fenixchronos` et `vivoactive3mlte`) contre 32 768 : la liste
+  des 22 ids du jungle est exactement le rendu de la mesure (`egalite: True`). Les trois
+  `instinct*` conservés sont à 25 408 o avec leur pont — c'est l'écart qui rendait la
+  règle « table du SDK » fausse, et ce sont eux à surveiller.
+
+Le contrôle de symboles est fait par fichier (`<entry filename=…>` du `.prg.debug.xml`) :
+le binaire `enduro` ne contient **aucune** entrée de `AntBridge.mc`, `AntChannel.mc`,
+`AntPages.mc`, et 4 entrées de `AntBridgeNo.mc` ; le binaire `edgeexplore` 171 / 99 / 93
+et 0 de `AntBridgeNo`. Un point à connaître pour les tailles : les fonctions `(:test)`
+n'apparaissent pas dans un binaire produit (0 occurrence de `bpPowerPageLayoutTest`,
+`channelStateMachineTest`, `bridgeWithoutRadioTest`) — les 8 818 o gagnés sur enduro sont
+le pont lui-même, pas du code de test ; en revanche `_speed`, lui, y était bien.
+
+Le `.prg` monté porte la marque : recherche des octets dans le binaire, `APP s2 demo=`
+présent, `APP s1 demo=` absent. `md5 7BAC88A106922D063E75A84E53675616`, 167 916 o,
+écrit sur `E:\GARMIN\Apps\MGUDASH.PRG` à 14:36 avec son `.debug.xml`, journal
+`LOGS\MGUDASH.TXT` remis à zéro avant la sortie de validation.
+
+Quatre avertissements du build de publication, tous jugés sans suite : l'icône de
+lanceur 60×60 réduite au 36×36 de l'Edge (le champ de données n'a pas d'icône
+utilisée) ; `FtpError`/`FtpPrompt` non traduits en `deu` ; et « Statement is not
+reachable » à `AntPages.mc:132`, garde `cum = 0` dont le paramètre est typé `Number`
+donc jamais nul — le compilateur l'a déjà supprimée, la retirer ne ferait que retirer
+la défense si le type changeait.
+
+### Rejouer
+
+Après tout changement de SDK, de source qui bouge la taille, ou de liste de produits :
+`python tools/memory-audit.py --out %TEMP%\gate.csv` puis
+`python tools/memory-gate.py --audit %TEMP%\gate.csv --write` / `--check` (docs/BUILD.md).
+Ne jamais éditer le bloc à la main.
