@@ -2967,3 +2967,33 @@ bridge=true`, un seul `HB t=32`, `sent=3`) juste avant cette sortie, sans que le
 soit aux écrans de l'activité enregistrée — et le `.fit` de cette activité ne porte
 aucune définition. Cohérent avec §46 : un datafield ne contribue que s'il est dans les
 écrans de l'activité ; son appariement ANT+ peut, lui, avoir eu lieu avant.
+
+
+## 51. Décision du partenaire : la configuration deux appareils est documentée dans les QUICKSTART (2026-12-02)
+
+À la question ouverte du §50 (« dire ou non la limite du profil e-bike aux
+utilisateurs ? »), le partenaire répond : **oui, documenter toutes les
+particularités**, et en donne la trame en 5 points, reprise mot pour mot dans
+`docs/QUICKSTART-FR.md` et `docs/QUICKSTART-EN.md` (nouvelle section
+« Utiliser deux appareils (avec le pont ANT+) ») :
+
+1. deux appareils Garmin **de la liste des appareils pris en charge** ;
+2. MGU Dashboard installé **sur un seul des deux** — sinon conflit ;
+3. configurer le champ de données et le démarrer (le pont est désactivé par
+   défaut, §47 — l'activer dans les réglages) ;
+4. sur l'autre appareil, **connecter les deux capteurs** LEV et puissance ;
+   mentionner que **les capteurs de puissance ne sont pas pris en charge sur
+   les appareils d'entrée de gamme Garmin** (exactement ce que §50 a mesuré
+   sur l'Edge Explore en profil e-bike : appairage `bike_power` refusé) ;
+5. sur ce second appareil, démarrer une activité et **configurer les champs
+   natifs Garmin** que l'on veut voir.
+
+Point 2, précision d'honnêteté : le conflit « installé des deux côtés » est
+une **consigne du partenaire, pas une observation de la session**. Le
+mécanisme plausible est connu de notre code : le numéro d'appareil est
+**fixe, 5101** (`$.NUMBER_LEV`/`$.NUMBER_BP`), donc deux installations
+éméteraient le même signal au même numéro et le récepteur ne pourrait pas
+les distinguer. Si un utilisateur rencontre ce conflit, la marque `dn=5101`
+aux deux journaux trancherait ; aucune sortie faite ne l'a testé.
+
+Question §50 fermée ; rien de technique n'a changé — documentation seule.
