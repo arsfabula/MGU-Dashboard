@@ -68,6 +68,10 @@ def main():
     ap.add_argument('--key', default='developer_key.der')
     ap.add_argument('--out', required=True)
     ap.add_argument('--only', help='n auditer que ces produits (séparés par des virgules)')
+    ap.add_argument('--chunk', help='ne traiter qu un dixieme de la liste triée, « k/n » — '
+                                    'utile ici : une commande de fond est arrêtée avant la fin '
+                                    'd un audit complet, un morceau de ~3 min passe')
+    ap.add_argument('--append', action='store_true', help='ajouter au CSV déjà écrit (chunks)')
     ap.add_argument('--bridge', action='store_true',
                     help="auditer la variante AVEC le pont pour tous les produits "
                          "(justifie le bloc d'exclusions du jungle)")
@@ -79,15 +83,21 @@ def main():
     if args.only:
         wanted = set(args.only.split(','))
         products = [p for p in products if p in wanted]
+    if args.chunk:
+        k, n = (int(x) for x in args.chunk.split('/'))
+        width = -(-len(products) // n)                 # parts à peu près égales
+        products = products[(k - 1) * width:k * width]
+        print('chunk %d/%d : %d produits (%s…%s)' % (k, n, len(products), products[0], products[-1]))
     probe = args.out + '.probe.prg'
     jungle = bridge_jungle(args.jungle) if args.bridge else args.jungle
 
     n_over = n_failed = 0
-    with io.open(args.out, 'w', encoding='utf-8', newline='') as fh:
+    with io.open(args.out, 'a' if args.append else 'w', encoding='utf-8', newline='') as fh:
         w = csv.writer(fh)
-        # Provenance : une ligne-commentaire, pas une ligne de données (le lecteur
-        # de memory-gate.py saute les lignes à moins de 2 champs).
-        w.writerow(['#jungle=%s%s' % (jungle, ' AVEC PONT' if args.bridge else '')])
+        if not args.append:
+            # Provenance : une ligne-commentaire, pas une ligne de données (le lecteur
+            # de memory-gate.py saute les lignes à moins de 2 champs).
+            w.writerow(['#jungle=%s%s' % (jungle, ' AVEC PONT' if args.bridge else '')])
         for i, product in enumerate(products):
             # Un « A critical error has occurred » du compilateur a été observé, puis
             # reproduit en succès sur le même produit et le même arbre (instincte40mm,
@@ -107,13 +117,16 @@ def main():
             if m:
                 n_over += 1
                 w.writerow([product, 'DEPASSE', m.group(2), m.group(3), ''])
+                fh.flush()  # un arrêt en cours d'audit laisse ce qui est mesuré
                 print('%-24s DEPASSE %s/%s' % (product, m.group(2), m.group(3)), flush=True)
             elif t:
                 w.writerow([product, 'ok', t.group(1), '', ''])
+                fh.flush()
             else:
                 n_failed += 1
                 note = ' | '.join(l for l in out.splitlines() if 'ERROR' in l)[:180]
                 w.writerow([product, 'ECHEC-COMPILE', '', '', note])
+                fh.flush()
                 print('%-24s ECHEC: %s' % (product, note), flush=True)
             if (i + 1) % 25 == 0:
                 print('... %d/%d' % (i + 1, len(products)), flush=True)
