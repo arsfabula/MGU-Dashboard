@@ -106,14 +106,6 @@ const PUMP_MIN_MS = 250;
 //! fichier, un released install n'ecrit rien.
 const HB_MS = 30000;
 
-//! Banc des phases E/H9 (docs/HANDOFF-ANT-BRIDGE.md §13/§26) : wattage fixe
-//! posé sur la page 0x10 à la place de ce que dit le vélo.  -1 = éteint —
-//! ÉTEINT au dépouillement H19 (§41) : la page conforme (§40, loi « cumulée ÷
-//! événements ») rend les watts réels exactement, prouvé 200/200/200 au banc
-//! H19 sur pied d'atelier.  L'historique de ce banc (facteur 0,24 des sorties
-//! D-G) est expliqué par cette loi ; cf. §40.
-const TEST_WATTS = -1;
-
 class AntPages {
     //! Common Page 16 (0x10), Table 8-1 : compteur d'événement sur 7 bits
     //! (bit 7 = Pedal Differentiation, non supporté), octet 2 réservé à 0xFF
@@ -377,38 +369,6 @@ class AntSchedule {
             return true;
         }
         return now - lastHbMs >= $.HB_MS;
-    }
-
-    //! Accusé d'émission : trame 0x40 taggée événement RF (0x01) de code 1.
-    //! C'est la réponse la plus fréquente du radio — elle ne doit pas
-    //! inonder le journal ; la fermeture (code 7) a son propre chemin, et
-    //! tout le reste est une surprise à lire.
-    //! Le code de l'evenement RF d'une reponse du radio : 0x40 taggee 0x01,
-    //! sinon null.  Le code 1 confirme l'emission, le 7 ferme le canal (deja
-    //! traite par channelClosed), le 3 est celui que le journal de la sortie du
-    //! 2026-11-27 portait 116 fois sur le canal BP et 61 sur le LEV.  Rien
-    //! d'autre n'a de code : une reponse de configuration (0x02, 0x42, 0x45)
-    //! n'est pas une emission et ne doit rien compter.
-    public static function rfEventCode(messageId as Number?, payload as Array<Number>) as Number? {
-        if (messageId == null || messageId != 0x40) {
-            return null;
-        }
-        if (payload.size() < 2 || payload[0] != 0x01) {
-            return null;
-        }
-        return payload[1];
-    }
-
-    //! Une page recue sur notre canal : 0x40 dont le premier octet n'est pas le
-    //! tag d'evenement RF, donc pas une reponse a ce que nous avons emis.  Une
-    //! telle trame porte le numero de page de l'emetteur — 0x4E (LEV Main Page)
-    //! et 0x41 (Extended ID) ont ete lues sur nos deux canaux pendant la
-    //! sortie : un autre appareil ANT+ occupe le RF 57 avec nous.
-    public static function isForeignPage(messageId as Number?, payload as Array<Number>) as Boolean {
-        if (messageId == null || messageId != 0x40) {
-            return false;
-        }
-        return payload.size() > 1 && payload[0] != 0x01;
     }
 }
 
@@ -739,36 +699,6 @@ function hbDueTest(logger as Test.Logger) as Boolean {
     Test.assertEqualMessage(true, $.AntSchedule.hbDue(11000, 1000), "due after 10 s");
     Test.assertEqualMessage(false, $.AntSchedule.hbDue(10999, 1000), "not a millisecond early");
     Test.assertEqualMessage(true, $.AntSchedule.hbDue(100, 5000), "timer wrap is due, never a negative wait");
-    return true;
-}
-
-(:test)
-function rfEventClassificationTest(logger as Test.Logger) as Boolean {
-    // Ce que la pile radio répond à NOS trames, et rien d'autre.  Ces formes
-    // sont les trames relevées dans le journal de la sortie du 2026-11-27
-    // (v0.1.1-EDGE4-MGUDASH.*), pas des formes inventées : 01 01 = la page est
-    // confirmée par un pair, 01 07 = canal fermé par la pile (déjà traité par
-    // channelClosed), 01 03 = l'événement vu 116 fois sur le canal BP et 61
-    // fois sur le LEV.  Les pages 0x4E (LEV Main) et 0x41 (Extended ID) ne
-    // sont jamais émises par nous : les lire sur notre canal, c'est un autre
-    // émetteur qui occupe le RF 57 avec nous.
-    Test.assertEqualMessage(1, $.AntSchedule.rfEventCode(0x40, [0x01, 1, 0x46]), "transmit confirmed");
-    Test.assertEqualMessage(7, $.AntSchedule.rfEventCode(0x40, [0x01, 7, 0x46]), "stack closed the channel");
-    Test.assertEqualMessage(3, $.AntSchedule.rfEventCode(0x40, [0x01, 3, 0x00, 0x00, 0x90, 0x51, 0x18, 0x02]),
-                            "the RF event the ride journal is full of");
-    Test.assertEqualMessage(true, $.AntSchedule.isForeignPage(0x40, [0x4e, 0x00, 0x30, 0x00, 0xbf, 0x00, 0x00, 0x20]),
-                            "LEV Main Page from another transmitter");
-    Test.assertEqualMessage(true, $.AntSchedule.isForeignPage(0x40, [0x41, 0x15, 0x30, 0x00, 0xbf, 0x00, 0x00, 0x20]),
-                            "Extended ID Configuration, not ours either");
-    // Le reste n'est rien : reponses de configuration, payload tronque.  Un
-    // compteur compte des emissions, pas tout ce qui bouge sur le canal.
-    Test.assertEqualMessage(true, $.AntSchedule.rfEventCode(0x02, [0x01, 1]) == null, "config grant, not an RF event");
-    Test.assertEqualMessage(true, $.AntSchedule.rfEventCode(null, [0x01, 1]) == null, "no id, no code");
-    Test.assertEqualMessage(true, $.AntSchedule.rfEventCode(0x40, []) == null, "empty payload, no code");
-    Test.assertEqualMessage(true, $.AntSchedule.rfEventCode(0x40, [0x01]) == null, "a tag without a code, no code");
-    Test.assertEqualMessage(false, $.AntSchedule.isForeignPage(0x40, [0x01, 3]), "an RF event tag is not a page");
-    Test.assertEqualMessage(false, $.AntSchedule.isForeignPage(0x42, [0x4e, 0x00]), "a config ack is not a page");
-    Test.assertEqualMessage(false, $.AntSchedule.isForeignPage(0x40, []), "empty payload, no page");
     return true;
 }
 

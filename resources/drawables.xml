@@ -1,3 +1,14 @@
 <drawables>
     <bitmap id="LauncherIcon" filename="launcher_icon.png" />
+    <!-- Logo de l'ecran de recherche. 3 encres + fond transparent : le
+         compilateur tient l'image en 2 bpp (120x100 = 3 ko dans le PRG).
+         La barre orange sous « MGU » n'est PAS dans l'image : elle est
+         redessinee par EbikeField pour animer son balayage. -->
+    <bitmap id="Logo" filename="mgu_logo.png" dithering="none">
+        <palette>
+            <color>333B3E</color>
+            <color>C8AD8A</color>
+            <color>C96748</color>
+        </palette>
+    </bitmap>
 </drawables>

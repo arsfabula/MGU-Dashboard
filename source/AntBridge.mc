@@ -154,10 +154,10 @@ class AntBridge {
         }
     }
 
-    //! Ligne d'instrumentation temporaire (la question ouverte de la réception,
-    //! docs/HANDOFF-ANT-BRIDGE.md §11) : ce que le modèle contient et ce
-    //! que le pont a émis, à $.HB_MS près (10 s pendant la campagne), en face
-    //! du .FIT de l'epix. Elle repartira quand la réponse sera dans le journal.
+    //! Ligne d'état du pont, à $.HB_MS près : ce que le modèle contient, ce
+    //! que l'antenne a émis, et l'état des canaux.  Sobre depuis la fin de la
+    //! campagne de réception (§42) - assez pour un diagnostic de support, pas
+    //! un octet de plus.
     private function _heartbeat() as Void {
         var now = System.getTimer();
         if (!$.AntSchedule.hbDue(now, _lastHbMs)) {
@@ -174,25 +174,13 @@ class AntBridge {
         System.println(
             $.AntBridge.hbLine(
                 elapsed,
-                _model.rx1Frames,
                 _model.ageMs(now),
                 _model.powerW,
                 _model.cadenceRpm,
-                _model.motorPowerW,
-                _model.assistPercent,
                 sent,
                 channelsOpen()
-            ) + $.AntBridge.radioSuffix(bp, lev)
+            )
         );
-        // La fenêtre est lue : les watts agrégés repartent de zéro pour le
-        // prochain battement. Sans ça, la moyenne lue dans le journal serait
-        // celle de toute la sortie au lieu des 10 s qui viennent de s'écouler,
-        // et elle ne serait plus comparable aux 10 points du .FIT en face.  Les
-        // compteurs radio, eux, restent absolus : leurs taux se calculent hors
-        // de l'appareil, en différenciant deux lignes.
-        if (bp != null) {
-            bp.resetWattsStats();
-        }
     }
 
     public function stop() as Void {
@@ -247,18 +235,6 @@ class AntBridge {
         return value;
     }
 
-    //! Banc (voir $.TEST_WATTS) : une valeur fixe remplace ce que dit
-    //! le vélo.  Poser un wattage CONNU est la seule façon de juger la montre
-    //! sans la variation du vélo sous les pieds — la phase D a laissé le doute
-    //! entre « nos watts varient et tombent à 0 » et « la montre ne sait pas
-    //! lire nos watts ».  Le 0 est une constante qui compte ; seul -1 éteint.
-    public static function benchWatts(value as Number?, fixed as Number) as Number? {
-        if (fixed >= 0) {
-            return fixed;
-        }
-        return value;
-    }
-
     //! Banc H8 (§25) : la puissance émise est TENUE, rafraîchie au plus tous
     //! les $.EMIT_AVG_MS. Pure et en tableau pour être testable : rend
     //! [valeur tenue, horodatage de son dernier rafraîchissement].
@@ -280,19 +256,14 @@ class AntBridge {
     }
 
     //! Mise en forme de la ligne d'état (voir _heartbeat) — pure, parce que
-    //! c'est elle qui sera relue ligne à ligne contre le .FIT de la montre.
-    //! « - » est un jamais-reçu, distinct d'un 0 que le vélo a réellement dit.
-    //! Depuis la phase G, la ligne porte aussi « A= », le % d'assistance :
-    //! c'est la seule grandeur qui puisse expliquer la puissance enregistree
-    //! par la montre comme w x (1 - A) (docs/HANDOFF-ANT-BRIDGE.md §18).
-    public static function hbLine(elapsedS as Number, rx1 as Number, age as Number, watts as Number?, cadence as Number?, motorW as Number?, assistPct as Number?, sent as Number, open as Number) as String {
+    //! c'est elle qui est relue ligne à ligne contre le .FIT de la montre
+    //! pendant la campagne ; elle reste sobre pour le support.  « - » est un
+    //! jamais-reçu, distinct d'un 0 que le vélo a réellement dit.
+    public static function hbLine(elapsedS as Number, age as Number, watts as Number?, cadence as Number?, sent as Number, open as Number) as String {
         return "HB t=" + elapsedS.toString()
-            + " rx1=" + rx1.toString()
             + " age=" + age.toString()
             + " w=" + _hbv(watts)
             + " cad=" + _hbv(cadence)
-            + " mot=" + _hbv(motorW)
-            + " A=" + _hbv(assistPct)
             + " sent=" + sent.toString()
             + " open=" + open.toString();
     }
@@ -302,56 +273,6 @@ class AntBridge {
             return "-";
         }
         return v.toString();
-    }
-
-    //! Les compteurs radio, PAR canal (la source est AntChannel.tally).  C'est
-    //! la campagne de réception qui les lit, à la seconde près, contre le .FIT
-    //! de la montre : « open=2 » ne dit pas lequel des deux se tait ni lequel
-    //! est confirmé.  Vocabulaire repris de stateLine() — « n= » est le nombre
-    //! de trames émises ; ack = confirmées par un pair, rf = événements RF
-    //! autres que la fermeture, rd = pages d'un autre émetteur reçues sur
-    //! notre canal.  BP d'abord, LEV ensuite : convention relue par
-    //! hbparse.py et décrite dans docs/HANDOFF-ANT-BRIDGE.md §7.  Un canal
-    //! jamais demandé (LEV_DISABLED de la campagne, ou jamais accordé) rend des
-    //! zéros — jamais une exception, cette ligne est écrite dans le battement
-    //! du dessin.
-    public static function radioSuffix(bp as AntChannel?, lev as AntChannel?) as String {
-        return " bp" + _radioOf(bp) + _rawOf(bp) + " lv" + _radioOf(lev);
-    }
-
-    //! Le détail brut du canal BP : l'histogramme des huit codes d'événement RF
-    //! et la dernière page remise à la pile, octet par octet.  Ces deux-là
-    //! répondent aux deux questions que la campagne a laissées ouvertes — « le
-    //! code 3, qu'est-ce que c'est ? » (1737 fois sur ce canal, zéro code 1)
-    //! et « la montre enregistre 0-28 W pour 40-190 W émis, est-ce notre
-    //! encodage ? ».  Le canal LEV ne le paie pas : ses pages, elles, arrivent
-    //! (la batterie est lue à la montre), et chaque octet de cette ligne est
-    //! retiré au temps d'enregistrement de l'appareil.
-    private static function _rawOf(ch as AntChannel?) as String {
-        if (ch == null) {
-            return " c=0,0,0,0,0,0,0,0 p=- W=0,0,0/0";
-        }
-        var out = " c=";
-        var codes = ch.rfCodeCounts();
-        for (var i = 0; i < codes.size(); i++) {
-            if (i > 0) {
-                out += ",";
-            }
-            out += codes[i].toString();
-        }
-        return out + " p=" + AntChannel.pageHex(ch.lastPage())
-               + " W=" + ch.wattsSum().toString() + "," + ch.wattsMax().toString() + ","
-               + ch.wattsZero().toString() + "/" + ch.wattsFrames().toString();
-    }
-
-    private static function _radioOf(ch as AntChannel?) as String {
-        if (ch == null) {
-            return " n=0 ack=0 rf=0 rd=0";
-        }
-        return " n=" + ch.sent().toString()
-            + " ack=" + ch.acked().toString()
-            + " rf=" + ch.rfEvents().toString()
-            + " rd=" + ch.foreignPages().toString();
     }
 
     //! Le compteur d'événements de la page 0x10 : un tour de manivelle, pas
@@ -458,8 +379,6 @@ class AntBridge {
     //! modèle (powerW3s), tenue au moins $.EMIT_AVG_MS : un vrai capteur tient
     //! une valeur stable, il ne pousse pas l'instantané de chaque trame. La
     //! display et le FIT gardent l'instantané (EbikeData.powerW).
-    //! En banc ($.TEST_WATTS ≥ 0) le wattage posé est la constante du banc,
-    //! et le cumul s'intègre dessus : la page reste cohérente d'elle-même.
     private function emitBpPower(ch as AntChannel) as Void {
         var now = System.getTimer();
         var dt = now - _lastCumMs;
@@ -473,7 +392,7 @@ class AntBridge {
                                          _model.powerW3s);
         _heldW = held[0] as Number?;
         _heldWSinceMs = held[1] as Number;
-        var watts = $.AntBridge.benchWatts(_heldW, $.TEST_WATTS);
+        var watts = _heldW;
         var cadence = $.AntBridge.gate(_model.cadenceRpm, fresh);
         var rev = $.AntBridge.advanceCrankRev(_crankRem, cadence, dt);
         _crankRem = rev[0] as Number;
@@ -506,20 +425,6 @@ function gateTest(logger as Test.Logger) as Boolean {
     // comparaison directe est le bon test ici de toute façon.
     Test.assertEqualMessage(true, $.AntBridge.gate(60, false) == null, "stale value is dropped to null");
     Test.assertEqualMessage(true, $.AntBridge.gate(null, true) == null, "null stays null either way");
-    return true;
-}
-
-(:test)
-function benchWattsTest(logger as Test.Logger) as Boolean {
-    // Banc de la phase E (docs/HANDOFF-ANT-BRIDGE.md §13) : poser une valeur
-    // CONNUE sur la radio, independante du velo.  Ce que la montre enregistre
-    // alors ne depend plus que du radio et d'elle.  Les trois formes comptent :
-    // la constante gagne, le 0 est une constante comme une autre (-1 est la
-    // seule valeur « éteint »), et éteint le gate garde la main sur le périmé.
-    Test.assertEqualMessage(100, $.AntBridge.benchWatts(40, 100), "the bench constant replaces what the bike says");
-    Test.assertEqualMessage(0, $.AntBridge.benchWatts(40, 0), "a constant 0 W is a constant, not off");
-    Test.assertEqualMessage(40, $.AntBridge.benchWatts(40, -1), "-1 is off, and is not a wattage");
-    Test.assertEqualMessage(true, $.AntBridge.benchWatts(null, -1) == null, "off, a stale value is still dropped");
     return true;
 }
 
@@ -588,85 +493,21 @@ function advanceCumWattRevTest(logger as Test.Logger) as Boolean {
 
 (:test)
 function hbLineCarriesEmittedValues(logger as Test.Logger) as Boolean {
-    // La question ouverte du facteur ~10 ne se fermera qu'en comparant la
-    // valeur EMISE (journal de l'Edge) a ce que l'epix a enregistre (.FIT).
-    // La ligne porte donc exactement ce que le modèle contient à cet instant.
-    var line = $.AntBridge.hbLine(610, 3512, 120, 137, 84, 262, 76, 2740, 2);
+    // La ligne d'etat du support : ce que le modele contient a cet instant, ce
+    // que le pont a emis, les canaux tenus.  Elle a servi a juger la reception
+    // ligne a ligne contre le .FIT de la montre (§42) et reste relue ainsi.
+    var line = $.AntBridge.hbLine(610, 120, 137, 84, 2740, 2);
     Test.assertEqualMessage(true, line.find("HB t=610") >= 0, "elapsed seconds anchor the line in the ride");
-    Test.assertEqualMessage(true, line.find("rx1=3512") >= 0, "BLE frames received since start");
     Test.assertEqualMessage(true, line.find("age=120") >= 0, "data age in ms");
     Test.assertEqualMessage(true, line.find("w=137") >= 0, "the watts the bridge transmits right now");
     Test.assertEqualMessage(true, line.find("cad=84") >= 0, "the rpm the bridge transmits right now");
-    Test.assertEqualMessage(true, line.find("mot=262") >= 0, "motor power, to tell Power from Motor on the two screens");
-    Test.assertEqualMessage(true, line.find("A=76") >= 0, "assist %, the only quantity left that could scale our watts by ~0.24");
     Test.assertEqualMessage(true, line.find("sent=2740") >= 0, "successful sends, the counter of the .FIT arithmetic");
     Test.assertEqualMessage(true, line.find("open=2") >= 0, "channels held");
-    var blank = $.AntBridge.hbLine(30, 0, 2147483647, null, null, null, null, 0, 0);
+    var blank = $.AntBridge.hbLine(30, 2147483647, null, null, 0, 0);
     Test.assertEqualMessage(true, blank.find("w=-") >= 0, "a never-received value prints dash, never a fake 0");
-    return true;
-}
-
-(:test)
-function radioSuffixCarriesPerChannelCounters(logger as Test.Logger) as Boolean {
-    // La campagne de réception (design ant-reception) relit le journal à la
-    // seconde près contre le .FIT de la montre : « open=2 » ne dit pas QUEL
-    // canal se tait ni lequel est confirmé.  Les compteurs sont donc Par canal
-    // et nommés, et un canal absent rend des zéros — jamais une exception,
-    // car _heartbeat tourne dans le même battement que le dessin.
-    var bp = new AntChannel("ANT BP", $.TYPE_BP, $.NUMBER_BP, $.PERIOD_BP);
-    var lev = new AntChannel("ANT LEV", $.TYPE_LEV, $.NUMBER_LEV, $.PERIOD_LEV);
-    bp.tally(0x40, [0x01, 1, 0x46]);
-    bp.tally(0x40, [0x01, 1, 0x46]);
-    bp.tally(0x40, [0x01, 3, 0x00, 0x00, 0x90, 0x51, 0x18, 0x02]);
-    bp.tally(0x40, [0x4e, 0x00, 0x30, 0x00, 0xbf, 0x00, 0x00, 0x20]);
-    var s = $.AntBridge.radioSuffix(bp, lev);
-    Test.assertEqualMessage(true, s.find("bp n=0 ack=2 rf=1 rd=1") >= 0, "the BP channel, by name");
-    Test.assertEqualMessage(true, s.find("lv n=0 ack=0 rf=0 rd=0") >= 0, "the LEV channel, zero by default");
-    Test.assertEqualMessage(true, $.AntBridge.radioSuffix(bp, null).find("lv n=0") >= 0, "a channel never asked for reads as zeros");
-    Test.assertEqualMessage(true, $.AntBridge.radioSuffix(null, null).find("bp n=0") >= 0, "no channel at all still prints");
     // Budget : le journal de l'appareil fait ~5 ko et tourne.  Une ligne par
-    // battement de 10 s sur 8 minutes doit tenir dans les deux fichiers.
-    var line = $.AntBridge.hbLine(300, 600, 120, 180, 95, 240, 80, 1200, 2) + $.AntBridge.radioSuffix(bp, lev);
-    System.println("HBLEN " + line.length());
-    Test.assertEqualMessage(true, line.length() < 200, "one heartbeat line stays far under the journal budget");
-    // Deuxieme mesure, le cas reel des la premiere emission : la page est la.
-    // C'est cette longueur-la qui tient dans les 5 ko du journal, pas la
-    // precedente ; l'imposer ici evite d'ecrire dans la doc un chiffre devine.
-    bp.rememberPage($.AntPages.bpPowerPage(63, 76, 152, 190));
-    var withPage = $.AntBridge.hbLine(300, 600, 120, 180, 95, 240, 80, 1200, 2) + $.AntBridge.radioSuffix(bp, lev);
-    System.println("HBLENPAGE " + withPage.length());
-    Test.assertEqualMessage(true, withPage.length() < 200, "a page on the line stays far under the journal budget");
-    return true;
-}
-
-(:test)
-function radioSuffixCarriesRawBytes(logger as Test.Logger) as Boolean {
-    // La campagne a ferme une hypothese (aucune pression RF : a 30 cm comme au
-    // poignet, la montre nous recoit) et en ouvre une autre : la cadence
-    // traverse fidelement, la puissance non (0-28 W enregistres pour 40-190 W
-    // emis).  Le suffixe porte donc desormais, sur le SEUL canal BP, les huit
-    // octets remis a la pile et le detail des codes d'evenement RF.  LEV est
-    // laisse tel quel : ses pages arrivent (la batterie 98 % est lue a la
-    // montre) et chaque octet de la ligne est retire au temps d'enregistrement.
-    var bp = new AntChannel("ANT BP", $.TYPE_BP, $.NUMBER_BP, $.PERIOD_BP);
-    bp.tally(0x40, [0x01, 3, 0x00, 0x00, 0x90, 0x51, 0x18, 0x02]);
-    bp.tally(0x40, [0x01, 3, 0x00, 0x00, 0x90, 0x51, 0x18, 0x02]);
-    bp.rememberPage([0x10, 0x3f, 0xff, 0x4c, 0xbc, 0x00, 0xbe, 0x00]);
-    var s = $.AntBridge.radioSuffix(bp, null);
-    Test.assertEqualMessage(true, s.find("c=0,0,0,2,0,0,0,0") >= 0, "the RF event codes, one per row");
-    Test.assertEqualMessage(true, s.find("p=10.3f.ff.4c.bc.00.be.00") >= 0, "the bytes we handed the stack");
-    // La moyenne par intervalle, pas un echantillon : c'est la seule facon de
-    // comparer avec ce que la montre enregistre a 1 Hz sur la meme fenetre.
-    Test.assertEqualMessage(true, s.find(" W=190,190,0/1") >= 0,
-                            "watts summed, peak, zeros, frames — for the interval");
-    // Rien jamais emis, rien jamais recu : des vides lisibles, pas des poubelles.
-    var bare = new AntChannel("ANT BP", $.TYPE_BP, $.NUMBER_BP, $.PERIOD_BP);
-    Test.assertEqualMessage(true, $.AntBridge.radioSuffix(bare, null).find("c=0,0,0,0,0,0,0,0 p=-") >= 0,
-                            "no page yet prints a dash, never a fake page");
-    var withLev = $.AntBridge.radioSuffix(bare, bare);
-    var lvPart = withLev.substring(withLev.find(" lv"), withLev.length());
-    Test.assertEqualMessage(true, lvPart.find("p=") == null && lvPart.find("W=") == null,
-                            "the raw watts are the BP question, not paid for twice");
+    // battement doit rester assez courte pour que la tete de la sortie survive.
+    Test.assertEqualMessage(true, line.length() < 100, "one heartbeat line stays far under the journal budget");
     return true;
 }
 

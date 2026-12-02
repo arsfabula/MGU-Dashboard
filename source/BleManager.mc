@@ -55,8 +55,6 @@ class BleManager extends BluetoothLowEnergy.BleDelegate {
     //! field is built; update() is invoked per received frame (below), so
     //! activity recording continues even while the field page isn't displayed.
     private var _fit as EbikeFitContributor? = null;
-    //! Compteur du banc H12 ($.BENCH_DEMO_BLE) : notifications vues et écartées.
-    private var _benchSkipped as Number = 0;
     private var _bridge as AntBridge? = null;
     //! False once stop() ran: the system keeps calling the delegate (there is
     //! no way to unregister it), so every callback must ignore late traffic
@@ -146,16 +144,9 @@ class BleManager extends BluetoothLowEnergy.BleDelegate {
     }
 
     public function startScan() as Void {
-        var wasActive = _active;
         _active = true;
         try {
             BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_SCANNING);
-            if ($.BENCH_DEMO_BLE && !wasActive) {
-                //! Marque de contrôle du banc H12 : le scan part. Avec "BLE UP"
-                //! (connexion) et "BLEK n=" (flux notifié), la chaîne BLE est
-                //! vérifiable même après rotation du journal.
-                System.println("BLE SCAN on");
-            }
         } catch (ex) {
             _active = false;
         }
@@ -295,25 +286,6 @@ class BleManager extends BluetoothLowEnergy.BleDelegate {
         if (!_active) {
             return;
         }
-        //! Banc H12 ($.BENCH_DEMO_BLE, dossier §31) : la notification arrive et
-        //! pompe le pont, mais rien n'est appliqué au modèle — la démo garde
-        //! la main sur les pages. C'est la charge radio BLE seule que le banc
-        //! juge, pas le contenu du flux.
-        if ($.BENCH_DEMO_BLE && $.EbikeConfig.isDemo()) {
-            _benchSkipped++;
-            if ((_benchSkipped & 31) == 0) {
-                //! Marque de contrôle du banc : la notification EST arrivée, elle
-                //! n'est PAS appliquée. Sans cette ligne le banc ne serait pas
-                //! vérifiable depuis le journal.
-                System.println("BLEK n=" + _benchSkipped);
-            }
-            WatchUi.requestUpdate();
-            var bp = _bridge;
-            if (bp != null) {
-                bp.onBleFrame();
-            }
-            return;
-        }
         try {
             var t = System.getTimer();
             // Real stream: Sigma/FD6D service. Tag the characteristic so
@@ -321,7 +293,6 @@ class BleManager extends BluetoothLowEnergy.BleDelegate {
             var uuid = characteristic.getUuid();
             if (uuid.equals(FD6D_NOTIFY_UUID) && value.size() == 10) {
                 _sigma.parseRide(value, _model);
-                _model.noteRx1();
                 _model.lastUpdate = t;
             } else if (uuid.equals(FD6D_MOTOR_UUID) && value.size() == 10) {
                 _sigma.parseMotor(value, _model);

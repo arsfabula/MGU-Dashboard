@@ -23,19 +23,8 @@ const CFG_KEY_BRIDGE = "cfgBridge";
 
 //! Bench H8 knob: product behavior again — real ride, level 0, with the held
 //! 1 s emission (docs/HANDOFF-ANT-BRIDGE.md §25).
-//! Banc H13 (docs/HANDOFF-ANT-BRIDGE.md §32) : chemin PRODUIT (vélo réel,
-//! niveau 0) avec la souscription réduite à 4 caractéristiques et TEST_WATTS
-//! constant. Si la montre enregistre enfin nos 200 W, la charge des
-//! notifications était le déclencheur et cette réduction part en production.
-//! false = production (c'est le cas testé ici).
+//! false = production (c'est le cas livré).
 const FORCE_DEMO = false;
-
-//! Marqueurs de banc (docs/HANDOFF-ANT-BRIDGE.md §32) : en démo, le flux BLE
-//! est écarté du modèle ; et le départ du scan est journalisé ("BLE SCAN on")
-//! dans tous les modes, pour que la chaîne BLE soit vérifiable depuis le
-//! journal. Éteints au dépouillement H19 (§41) : la démonstration n'est plus
-//! un banc, c'est le produit. false = production.
-const BENCH_DEMO_BLE = false;
 
 //! Settings access, two write paths one read path:
 //! 1. on-device settings menu (works on watches, never on an Edge Explore) ->

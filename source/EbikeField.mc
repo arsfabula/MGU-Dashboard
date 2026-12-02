@@ -112,13 +112,7 @@ class EbikeDataField extends WatchUi.DataField {
             if (_demo == null) {
                 _demo = new DemoManager(_model);
             }
-            if ($.BENCH_DEMO_BLE) {
-                //! Banc H12 : le BLE doit rester vivant en démo (charge radio
-                //! seule jugée ; le flux est écarté du modèle dans BleManager).
-                if (ble != null && !ble.isActive()) {
-                    ble.startScan();
-                }
-            } else if (ble != null && ble.isActive()) {
+            if (ble != null && ble.isActive()) {
                 ble.stop();
             }
             //! Le pont survit au démo depuis la campagne ant-reception : le
@@ -135,8 +129,6 @@ class EbikeDataField extends WatchUi.DataField {
                     ble.setBridge(mb);
                 }
                 mb.start();
-            } else if (dbridge != null && ble != null && $.BENCH_DEMO_BLE) {
-                ble.setBridge(dbridge);
             }
         } else {
             _demo = null;
@@ -207,15 +199,65 @@ class EbikeDataField extends WatchUi.DataField {
             return;
         }
         if (!demoMode && !model.connected) {
-            dc.drawText(x + w / 2, y + h / 2, _stateFont(h), WatchUi.loadResource(Rez.Strings.Scanning), Graphics.TEXT_JUSTIFY_CENTER);
+            _drawLooking(dc, safe, WatchUi.loadResource(Rez.Strings.Scanning) as String);
             return;
         }
         if (!demoMode && model.batterySoc == null && model.ageMs(System.getTimer()) > $.STALE_MS) {
-            dc.drawText(x + w / 2, y + h / 2, _stateFont(h), WatchUi.loadResource(Rez.Strings.Waiting), Graphics.TEXT_JUSTIFY_CENTER);
+            _drawLooking(dc, safe, WatchUi.loadResource(Rez.Strings.Waiting) as String);
             return;
         }
 
         _drawMetrics(dc, model, safe, fg);
+    }
+
+    //! Ecran de recherche/attente : le logo MGU Dashboard, et la barre orange
+    //! qui souligne « MGU » balaie de droite a gauche et retour tant que le
+    //! velo ne parle pas.  La barre n'est pas dans le bitmap (resource
+    //! dithering="none", 3 encres) : elle est redessinee ici pour bouger.
+    //! Geometre relevee sur l'original 720x720 : le sprite est cadre sur
+    //! x[32,692] y[58,606] (660x548), la barre occupe x[35,219] juste sous le
+    //! mot.  Ecrans trop petits pour le sprite : texte seul, comme avant.
+    private function _drawLooking(dc as Dc, safe as Dictionary, label as String) as Void {
+        var x = safe[:x] as Number;
+        var y = safe[:y] as Number;
+        var w = safe[:w] as Number;
+        var h = safe[:h] as Number;
+        var logo = WatchUi.loadResource(Rez.Drawables.Logo) as WatchUi.BitmapResource;
+        // Dimensions figees a la conversion du sprite (resources/mgu_logo.png,
+        // 120x100) : le bitmap n'est pas reedimensionne au dessin.
+        var lw = 120;
+        var lh = 100;
+        var font = _stateFont(h);
+        var textH = Graphics.getFontHeight(font) + 12;
+        if (w < lw + 8 || h < lh + textH) {
+            dc.drawText(x + w / 2, y + h / 2, font, label, Graphics.TEXT_JUSTIFY_CENTER);
+            return;
+        }
+        var lx = x + (w - lw) / 2;
+        var ly = y + (h - lh - 12) / 2;
+        dc.drawBitmap(lx, ly, logo);
+        // La barre : piste sombre pleine, segment orange d'un tiers de sa
+        // largeur, parti a droite, allant a gauche puis revenant (3 s).
+        // Remplissage = la couleur de fond du contexte : on la pose, on la
+        // retire (le reste du dessin est en TRANSPARENT).
+        var bx = lx + (lw * 3) / 660;
+        var bw = (lw * 184) / 660;
+        var by = ly + lh + 2;
+        var bh = 3;
+        var fg = getBackgroundColor() == Graphics.COLOR_WHITE ? Graphics.COLOR_BLACK : Graphics.COLOR_WHITE;
+        dc.setColor(fg, Graphics.COLOR_DK_GRAY);
+        dc.fillRectangle(bx, by, bw, bh);
+        var seg = bw / 3;
+        var half = 1500;
+        var t = System.getTimer() % (2 * half);
+        var f = t < half ? (half - t) / half : (t - half) / half;
+        dc.setColor(fg, Graphics.COLOR_ORANGE);
+        dc.fillRectangle(bx + f * (bw - seg), by, seg, bh);
+        dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x + w / 2, by + bh + 4, font, label, Graphics.TEXT_JUSTIFY_CENTER);
+        // Le balayage doit vivre meme quand aucun capteur ne demande de
+        // redessin : c'est le seul etat ou le champ s'anime lui-meme.
+        WatchUi.requestUpdate();
     }
 
     //! Inset each edge that is cut by the (non-rectangular) screen shape so
@@ -741,18 +783,7 @@ class EbikeField extends Application.AppBase {
         _model = model;
         if (EbikeConfig.isDemo()) {
             _demo = new DemoManager(model);
-            if ($.BENCH_DEMO_BLE) {
-                //! Banc H12 : la démo tourne ET le BLE vit — le flux ne sera
-                //! pas appliqué au modèle (garde dans BleManager).
-                var ble = BleManager.getShared(model);
-                _ble = ble;
-                if (ble != null) {
-                    ble.startScan();
-                    startBridge(model, ble);
-                }
-            } else {
-                _ble = null;
-            }
+            _ble = null;
         } else {
             //! getShared(), never new BleManager(): the GATT profiles are
             //! registered once per run of the app and the failure is contained.
@@ -809,17 +840,7 @@ class EbikeField extends Application.AppBase {
             //! registered profiles, so leaving demo mode does not register
             //! them a second time.
             var ble = _ble;
-            if ($.BENCH_DEMO_BLE) {
-                //! Banc H12 : ne pas stopper, démarrer — voir la garde dans
-                //! BleManager, le flux reste hors du modèle.
-                if (ble == null) {
-                    ble = BleManager.getShared(model);
-                    _ble = ble;
-                }
-                if (ble != null && !ble.isActive()) {
-                    ble.startScan();
-                }
-            } else if (ble != null && ble.isActive()) {
+            if (ble != null && ble.isActive()) {
                 ble.stop();
             }
             //! Le pont suit le même rule que _ensureMode : le banc H le veut
@@ -832,8 +853,6 @@ class EbikeField extends Application.AppBase {
                     ble.setBridge(mb);
                 }
                 mb.start();
-            } else if (dbridge != null && ble != null && $.BENCH_DEMO_BLE) {
-                ble.setBridge(dbridge);
             }
         } else {
             var ble = _ble;
