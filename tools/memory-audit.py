@@ -12,6 +12,16 @@ used out of M available ».
 Sortie : une ligne par produit, `produit,statut,taille,limite,note`, où statut
 est `ok`, `DEPASSE` ou `ECHEC-COMPILE`. ~15 min pour 139 produits : à lancer en
 arrière-plan. `tools/memory-gate.py` en fait la liste des exclusions du jungle.
+
+Deux questions, deux façons de lancer l'outil :
+
+* « tout tient-il chez nous, tel que publié ? » — l'audit normal, avec le bloc
+  d'exclusions du jungle ; la preuve de publication, elle doit sortir 0 dépassement ;
+* « quels produits ne tiendraient PAS avec le pont ? » — `--bridge` : le bloc est
+  retiré pour la durée de l'audit (tous les produits compilent le pont), et le CSV
+  rendu est exactement la liste que `memory-gate.py` doit écrire. C'est la seule
+  façon de savoir ce que deviendrait un produit exclu : sa taille actuelle, mesurée
+  sans le pont, ne dit rien de sa taille avec.
 """
 import argparse
 import csv
@@ -35,6 +45,21 @@ def default_sdk():
     return os.path.join(root, sdks[-1])
 
 
+def bridge_jungle(jungle):
+    """Copie du jungle sans les lignes `<produit>.excludeAnnotations = antx`.
+
+    Le `base.excludeAnnotations = noantx` est gardé : sans lui les deux variantes
+    de AntBridge seraient compilées ensemble (`Redefinition of '$.AntBridge'`).
+    Le fichier est écrit à côté du jungle — les chemins d'un jungle sont relatifs
+    à son propre dossier — et porté par .gitignore.
+    """
+    text = io.open(jungle, encoding='utf-8', newline='').read()
+    stripped = re.sub(r'^[a-z0-9]+\.excludeAnnotations = antx\s*$', '', text, flags=re.M)
+    path = os.path.join(os.path.dirname(os.path.abspath(jungle)), 'monkey.audit.jungle')
+    io.open(path, 'w', encoding='utf-8', newline='').write(stripped)
+    return path
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--sdk', default=default_sdk())
@@ -43,6 +68,9 @@ def main():
     ap.add_argument('--key', default='developer_key.der')
     ap.add_argument('--out', required=True)
     ap.add_argument('--only', help='n auditer que ces produits (séparés par des virgules)')
+    ap.add_argument('--bridge', action='store_true',
+                    help="auditer la variante AVEC le pont pour tous les produits "
+                         "(justifie le bloc d'exclusions du jungle)")
     args = ap.parse_args()
 
     monkeyc = os.path.join(args.sdk, 'bin', 'monkeyc.bat')
@@ -52,15 +80,28 @@ def main():
         wanted = set(args.only.split(','))
         products = [p for p in products if p in wanted]
     probe = args.out + '.probe.prg'
+    jungle = bridge_jungle(args.jungle) if args.bridge else args.jungle
 
     n_over = n_failed = 0
     with io.open(args.out, 'w', encoding='utf-8', newline='') as fh:
         w = csv.writer(fh)
+        # Provenance : une ligne-commentaire, pas une ligne de données (le lecteur
+        # de memory-gate.py saute les lignes à moins de 2 champs).
+        w.writerow(['#jungle=%s%s' % (jungle, ' AVEC PONT' if args.bridge else '')])
         for i, product in enumerate(products):
-            r = subprocess.run([monkeyc, '-d', product, '-f', args.jungle, '-y', args.key,
-                                '--build-stats', '0', '-o', probe],
-                               capture_output=True, text=True, cwd=os.getcwd())
-            out = (r.stdout or '') + (r.stderr or '')
+            # Un « A critical error has occurred » du compilateur a été observé, puis
+            # reproduit en succès sur le même produit et le même arbre (instincte40mm,
+            # 2026-12-02) : c'est un plantage transitoire, pas un état du code. Une
+            # seule reprise, et l'échec n'est retenu que s'il se répète.
+            for attempt in (1, 2):
+                r = subprocess.run([monkeyc, '-d', product, '-f', jungle, '-y', args.key,
+                                    '--build-stats', '0', '-o', probe],
+                                   capture_output=True, text=True, cwd=os.getcwd())
+                out = (r.stdout or '') + (r.stderr or '')
+                if OVER.search(out) or TOTAL.search(out) or 'ERROR:' not in out:
+                    break
+                if attempt == 1:
+                    print('%-24s reprise (plantage du compilateur)' % product, flush=True)
             m = OVER.search(out)
             t = TOTAL.search(out)
             if m:

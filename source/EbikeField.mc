@@ -22,11 +22,13 @@ class EbikeDataField extends WatchUi.DataField {
         //! cité sans une marque que lui seul imprime) et diagnostic direct :
         //! H2 a montré que la config résolue sur l'appareil peut différer du
         //! build (le magasin de propriétés garde la valeur matérialisée au
-        //! premier install). Cette ligne est le témoin du contraire.  Le champ
-        //! `bridge=` n'est imprimé que là où le pont existe : sur les produits
-        //! sans pont, le réglage ne veut rien dire et la ligne ne doit pas le
-        //! faire croire.
-        var marker = "APP s1 demo=" + EbikeConfig.isDemo();
+        //! premier install). Cette ligne est le témoin du contraire.  `s2` = le
+        //! build de publication à deux variantes (§43) : la sortie de validation
+        //! doit être attribuable à ce binaire-là, pas à celui de §42, dont la
+        //! ligne était identique.  Le champ `bridge=` n'est imprimé que là où le
+        //! pont existe : sur les produits sans pont le réglage ne veut rien dire
+        //! et la ligne ne doit pas le faire croire.
+        var marker = "APP s2 demo=" + EbikeConfig.isDemo();
         if (AntBridge.isSupported()) {
             marker += " bridge=" + EbikeConfig.isBridgeEnabled();
         }
