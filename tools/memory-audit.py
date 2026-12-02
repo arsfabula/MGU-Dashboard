@@ -40,6 +40,7 @@ import xml.etree.ElementTree as ET
 IQ = '{http://www.garmin.com/xml/connectiq}'
 OVER = re.compile(r"exceeds the memory limit of app type '\w+' for device id '(\w+)': (\d+) bytes used out of (\d+) available")
 TOTAL = re.compile(r'Total: (\d+) bytes')
+PRG_SIZE = re.compile(r'Total PRG Size: (\d+) bytes')
 
 
 def default_sdk():
@@ -119,13 +120,16 @@ def main():
                     print('%-24s reprise (plantage du compilateur)' % product, flush=True)
             m = OVER.search(out)
             t = TOTAL.search(out)
+            p = PRG_SIZE.search(out)
             if m:
                 n_over += 1
-                w.writerow([product, 'DEPASSE', m.group(2), m.group(3), ''])
+                w.writerow([product, 'DEPASSE', m.group(2), m.group(3),
+                            'prg=%s' % (p.group(1) if p else '')])
                 fh.flush()  # un arrêt en cours d'audit laisse ce qui est mesuré
                 print('%-24s DEPASSE %s/%s' % (product, m.group(2), m.group(3)), flush=True)
             elif t:
-                w.writerow([product, 'ok', t.group(1), '', ''])
+                w.writerow([product, 'ok', t.group(1), '',
+                            'prg=%s' % (p.group(1) if p else '')])
                 fh.flush()
             else:
                 n_failed += 1

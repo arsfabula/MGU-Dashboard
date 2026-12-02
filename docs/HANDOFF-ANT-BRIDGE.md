@@ -2583,3 +2583,80 @@ manifest. Et parce qu'aucun produit publié n'exclut plus `antx`, la variante sa
 pont ne se compile plus d'elle-même : `python tools/ant-variant-compile-check.py`
 la compile et la teste (avec et sans pont), c'est le contrôle à rejouer pour
 l'assurance.
+
+
+## 45. L'avertissement du compilateur qui disait vrai : traductions `.FIT` manquantes, et le plafond de stockage des 4 appareils restants (2026-12-02)
+
+### Ce que l'utilisateur a vu
+
+`WARNING: edgeexplore: String id 'FtpError' undefined for language 'deu'` (et
+`FtpPrompt`). Le §43 avait jugé ces deux avertissements « sans suite ». C'était
+faux : `resources/settings.xml:46-47` s'en sert pour le réglage FTP
+(`prompt=`, `errorMessage=`) ; sans traduction, une montre allemande affiche la
+chaîne anglaise dans un menu sinon tout allemand — le défaut est exactement ce
+que la traduction existe à empêcher. Le contrôle de complétude fait à la main a
+trouvé pire que ce que le compilateur disait : **fre et ita avaient les deux
+mêmes trous**, sans un seul avertissement. `tools/strings-languages-check.py`
+rend rouge tout id manquant ou en trop par langue ; les trois traductions sont
+posées (`0 bis 400 Watt`, `0 à 400 watts`, `da 0 a 400 watt`).
+
+Marque portée à **`APP s3`** : le `.prg` change d'octets (167 916 → 168 108 o sur
+edgeexplore, les chaînes vivent dans les ressources), `code+data` reste à 35 037 o
+— rien à redire à la gate mémoire, tout à redire à l'attribution des sorties (§17).
+Le `.prg` `s2` monté sur l'Explore est donc périmé : **montage du s3 fait** —
+`E:\GARMIN\Apps\MGUDASH.PRG`, md5 `981B96678492217353C9F11023829322`, 168 108 o,
+marque `APP s3 demo=` vérifiée dans les octets ; couple `.prg.debug.xml` remplacé
+en phase ; journal `Apps\LOGS\MGUDASH.TXT` déjà à zéro. La sortie de validation se
+fait sur ce build.
+
+### Le troisième plafond, trouvé en rebâtissant : la capacité de stockage
+
+Leçon §44 appliquée aux produits **restés au manifest** — la gate ne comparait que
+`code+data` à la limite d'exécution et ne regardait jamais `Total PRG Size` contre
+`app_storage_capacity` de la table. Quatre produits passent la compilation, et
+leur `.prg` est plus gros que la place où l'appareil doit le loger :
+
+| produit | `.prg` mesuré | capacité de stockage |
+|---|---|---|
+| descentmk1 | 165 820 o | 131 072 o |
+| gpsmap66 | 167 980 o | 131 072 o |
+| gpsmap67 | 167 964 o | 131 072 o |
+| montana7xx | 175 004 o | 131 072 o |
+
+Aucune économie réaliste ne rattrape 35–44 ko : une sonde de 918 o de code pèse
+déjà ~92 400 o de `.prg` (socle par produit). Décision du partenaire : **sortie du
+manifest de ces 4 aussi** — publication à **110 produits** (`tools/remove-storage-products.py`).
+Honnêteté : contrairement à la mesure §44 (crash observé en simulateur), celle-ci
+s'appuie sur la table du SDK sans vérification sur ce matériel précis ; le chiffre
+est le seul que la table donne, et un produit qui ne peut pas installer le champ ne
+doit pas être proposé. Les produits restants sont à 10 485 760 o de capacité
+(ou sans table), le problème ne se repose plus là.
+
+### La gate tient trois chiffres, plus deux
+
+`memory-audit.py` enregistre désormais la taille du `.prg` (`prg=` dans la colonne
+note du CSV) ; `memory-gate.py` la compare à `app_storage_capacity` et sort
+**ROUGE** (catégorie `sans_stockage`) comme pour les petites limites — ces produits
+ne se réparent pas en compilant moins, ils sortent du manifest. Les trois mesures
+qu'un produit publié doit passer sont donc : code+data sous la limite du type
+d'app, marge d'exécution au-dessus de `VM_HEADROOM`, `.prg` sous la capacité de
+stockage.
+
+### Preuve (arbre après les deux retraits)
+
+* Audit **séquentiel des 110 produits** (`gate45-serial.csv`) : **0 dépassement,
+  0 échec** ; code+data 25 397 o…35 037 o, `.prg` 160 044 o…172 316 o — tous sous
+  la capacité de stockage du produit (le plus petit reste 10 485 760 o, ou sans
+  table). `memory-gate.py --check` = **OK** : 0 exclus, 0 petite limite, 0 marge
+  mince, 0 sans stockage, 0 échec, 1 sans table (edge1060, alias de famille).
+* Le chemin neuf de la gate est vérifié hors chemin : sur un CSV synthétique
+  forçant `approachs50 prg=11 000 000` (capacité 10 485 760), `--write` rend
+  l'alerte `sans_stockage` et un code de sortie bloquant.
+* La correction des chaines a supprimé les deux avertissements du compilateur :
+  le rebuild edgeexplore ne sort plus aucun `WARNING: String id …`.
+
+### Rejouer (remplace celui du §44)
+
+`python tools/memory-audit.py --out %TEMP%\gate.csv` (110 produits, morceaux
+**séquentiels**), puis `memory-gate.py --audit … --write` / `--check`, et
+`python tools/strings-languages-check.py` après toute touche aux chaînes.

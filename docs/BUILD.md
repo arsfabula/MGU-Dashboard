@@ -77,22 +77,41 @@ bridge:
 
 ```
 # does everything we publish fit as configured? must report 0 over, 0 failures
-python tools/memory-audit.py --out %TEMP%\gate.csv            # 114 products, ~15 min
+python tools/memory-audit.py --out %TEMP%\gate.csv            # 110 products, ~15 min
 python tools/memory-gate.py --audit %TEMP%\gate.csv --write   # regenerates the block
 python tools/memory-gate.py --audit %TEMP%\gate.csv --check   # must be OK
+python tools/strings-languages-check.py                       # every string id, every language
 ```
 
-`memory-audit.py` builds every product in the manifest and reports the `Total:` of
-`--build-stats 0`, the same number the compiler quotes in “PRG generated exceeds the
-memory limit of app type 'datafield' … N bytes used out of M available”.
-`memory-gate.py` writes the marked block in the jungle from that measurement and
-checks the manifest against the SDK table: **red** if any manifest product has a
-`datafield` limit of 32 768 B or less (the §44 arithmetic — no exclusion list can
-save those), and it flags products whose measured margin under the limit drops
-below `VM_HEADROOM = 12 288 B` (the 11 771 B the VM was measured taking, plus
-margin): those compile but will never run. Replay after any change of SDK, of
-sources that moves the size, or of the product list; `--check` before submitting.
-Never edit the block by hand.
+A published product must pass **three** numbers, and only the first is a compile
+gate:
+
+1. `Total:` code+data under the product's `datafield` memory limit;
+2. margin under that limit above `VM_HEADROOM = 12 288 B` (the 11 771 B the VM
+   was measured taking before the app's first allocation, plus margin) — below it
+   the field compiles but never runs (§44);
+3. `Total PRG Size` under the product's `app_storage_capacity` — the `.prg` must
+   *fit on the device* (§45: `descentmk1`/`gpsmap66`/`gpsmap67`/`montana7xx`
+   measured 165 820–175 004 B against a 131 072 B capacity; removed from the
+   manifest by `tools/remove-storage-products.py`). No realistic trimming closes
+   35–44 KB: even a 918 B probe field carries a ~92 400 B `.prg` base.
+
+`memory-audit.py` builds every product in the manifest and records all three
+(the `.prg` size lands in the CSV's note column as `prg=`). `memory-gate.py`
+writes the marked block in the jungle from that measurement and checks the
+manifest against the SDK table: **red** for any manifest product with a
+`datafield` limit of 32 768 B or less (criterion 2, §44 arithmetic) or a `.prg`
+larger than its storage capacity (criterion 3) — neither is fixed by excluding
+code, those products leave the manifest — and flags thin margins. Replay after
+any change of SDK, of sources that moves the size, or of the product list;
+`--check` before submitting. Never edit the block by hand.
+
+`strings-languages-check.py` is separate and cheap: every string id in
+`resources/strings.xml` must exist in every declared language. The compiler only
+warns (`String id 'FtpError' undefined for language 'deu'`) and only for some of
+the holes — §45 found the same two missing in fre and ita with no warning at all.
+A settings screen that mixes two languages is exactly what translation exists to
+prevent.
 
 If a per-product exclusion is ever reintroduced, the list must stay **measured,
 not inferred** — the same sources reach 35 030 B on `fr55` and 25 408 B on

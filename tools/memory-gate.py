@@ -78,9 +78,25 @@ def datafield_limits(sdk_dir):
     return limits
 
 
+def storage_limits(sdk_dir):
+    """{produit: capacite de stockage d'app} — la place ou l'appareil doit LOGER le
+    .prg, distincte de la memoire d'execution. Un .prg plus gros ne s'installe pas
+    (mesure §44: descentmk1 165 820 o pour 131 072 o de capacite)."""
+    jar = os.path.join(sdk_dir, 'bin', 'monkeybrains.jar')
+    src = zipfile.ZipFile(jar).read(DEVICES_IN_JAR).decode('utf-8', 'replace')
+    src = re.sub(r'<!DOCTYPE[^>]*>', '', src, count=1)
+    limits = {}
+    for device in ET.fromstring(src).iter('device'):
+        for cap in device.iter('app_storage_capacity'):
+            if cap.text and device.get('id') not in limits:
+                limits[device.get('id')] = int(cap.text)
+    return limits
+
+
 def measured(audit_path):
-    """Le résultat de memory-audit.py : (dépassants, échecs de compilation, tailles)."""
-    over, failed, sizes = [], [], {}
+    """Le résultat de memory-audit.py : (dépassants, échecs, tailles code+data,
+    tailles de .prg)."""
+    over, failed, sizes, prgs = [], [], {}, {}
     for line in io.open(audit_path, encoding='utf-8'):
         row = line.strip().split(',')
         if len(row) < 2:
@@ -92,15 +108,20 @@ def measured(audit_path):
             failed.append(product)
         elif status == 'ok' and len(row) > 2 and row[2].isdigit():
             sizes[product] = int(row[2])
-    return sorted(over), sorted(failed), sizes
+            if len(row) > 4 and row[4].startswith('prg='):
+                prgs[product] = int(row[4][4:])
+    return sorted(over), sorted(failed), sizes, prgs
 
 
-def build_block(sdk_dir, products, limits, over, failed, sizes, today, audit_path):
+def build_block(sdk_dir, products, limits, over, failed, sizes, storage, prgs, today, audit_path):
     """Le bloc à écrire, et le compte rendu de ce qu'il dit."""
     small = [p for p in products if limits.get(p, 1 << 30) <= SMALL_LIMIT]
     thin = [p for p in products
             if p not in small and p in limits and p in sizes
             and limits[p] - sizes[p] < VM_HEADROOM]
+    # Un .prg plus gros que la capacite de stockage de l'appareil ne s'installe
+    # pas, meme si tout compile (§44: descentmk1 165 820 o pour 131 072 o).
+    nostore = [p for p in products if p in prgs and p in storage and prgs[p] > storage[p]]
     unknown = [p for p in products if p not in limits]
     lines = [
         MARK_BEGIN,
@@ -114,6 +135,10 @@ def build_block(sdk_dir, products, limits, over, failed, sizes, today, audit_pat
         lines.append("# ALERTE, limite datafield <= %d octets au manifeste — le champ ne peut pas" % SMALL_LIMIT)
         lines.append('# s\'y executer (§44), ces produits doivent sortir du manifeste :')
         lines.append('#   %s' % ' '.join('%s=%d' % (p, sizes.get(p, -1)) for p in small))
+    if nostore:
+        lines.append('# ALERTE, .prg plus gros que la capacite de stockage de l\'appareil — pas')
+        lines.append('# installable, doit sortir du manifeste (§44) :')
+        lines.append('#   %s' % ' '.join('%s=%d/%d' % (p, prgs[p], storage[p]) for p in nostore))
     if thin:
         lines.append("# ALERTE, marge sous la limite inferieure a %d octetes (reserve du VM," % VM_HEADROOM)
         lines.append('# mesuree 11 771 o) : la place manque pour vivre, pas pour compiler :')
@@ -127,7 +152,7 @@ def build_block(sdk_dir, products, limits, over, failed, sizes, today, audit_pat
         lines.append('%s.excludeAnnotations = antx' % p)
     lines.append(MARK_END)
     stats = {'exclus': len(over), 'petite_limite': len(small), 'marge_mince': len(thin),
-             'sans_table': len(unknown), 'echecs': len(failed)}
+             'sans_stockage': len(nostore), 'sans_table': len(unknown), 'echecs': len(failed)}
     return '\n'.join(lines), stats
 
 
@@ -158,22 +183,24 @@ def main():
     args = ap.parse_args()
 
     products = manifest_products(args.manifest)
-    over, failed, sizes = measured(args.audit)
+    over, failed, sizes, prgs = measured(args.audit)
     limits = datafield_limits(args.sdk)
     want, stats = build_block(args.sdk, products, limits, over, failed, sizes,
-                              args.today, args.audit)
+                              storage_limits(args.sdk), prgs, args.today, args.audit)
     text = io.open(args.jungle, encoding='utf-8', newline='').read()
     have = current_block(text)
 
-    # Le manifeste d'abord : un produit a petite limite n'est pas un probleme de
-    # compilation qu'on exclurait, c'est un produit qui ne peut pas heberger le
-    # champ (§44). Le bloc ne peut rien pour lui.
+    # Le manifeste d'abord : un produit a petite limite, ou trop petit pour stocker
+    # son propre .prg, n'est pas un probleme de compilation qu'on exclurait — c'est
+    # un produit qui ne peut pas heberger le champ (§44). Le bloc ne peut rien pour lui.
     blocking = []
     if stats['petite_limite']:
         blocking.append('manifeste — des produits a limite datafield <= %d o, le champ ne peut pas '
                         's\'y executer (§44)' % SMALL_LIMIT)
     if stats['marge_mince']:
         blocking.append('marge sous la reserve du VM (< %d o) pour des produits mesures' % VM_HEADROOM)
+    if stats['sans_stockage']:
+        blocking.append('.prg plus grand que la capacite de stockage pour des produits mesures (§44)')
 
     if args.check:
         if have is None:
@@ -192,7 +219,8 @@ def main():
                 print('ROUGE — %s' % reason)
             return 1
         print('OK — %(exclus)d produits exclus, %(petite_limite)d a petite limite, '
-              '%(marge_mince)d a marge mince, %(echecs)d echecs, %(sans_table)d sans table' % stats)
+              '%(marge_mince)d a marge mince, %(sans_stockage)d sans stockage, '
+              '%(echecs)d echecs, %(sans_table)d sans table' % stats)
         return 0
 
     body = text.replace(have, want) if have else text.rstrip('\r\n') + '\n\n' + want + '\n'
