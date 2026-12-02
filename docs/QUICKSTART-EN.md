@@ -33,7 +33,7 @@ Continuous (power, cadence, assist, battery, range), plus summary and per lap, i
 The ANT+ Bridge lets a first device connected to the MGU re-broadcast the data as wireless sensors to a second device (for example a bike computer), which records them in its native fields.
 
 1. **Two supported devices**: both must be Garmin devices on the MGU Dashboard compatibility list.
-2. **Install MGU Dashboard on only one of the two.** If both run the data field, each re-broadcasts the same ANT+ signal: conflict.
+2. **Install MGU Dashboard on only one of the two.** Observed: if both run the data field, both try to connect to the bike over Bluetooth at the same time and the connection becomes unstable. Let only one device stay connected to the bike; the ANT+ Bridge feeds the second one.
 3. **Configure and start the data field**: add it to an activity's data screens, turn on the **ANT+ Bridge** (off by default) in **Settings ▸ Connect IQ Fields ▸ MGU Dashboard**, then start the activity.
 4. **On the second device, pair the two sensors** re-broadcast by the first one: an e-bike **power** sensor (*bike power* type) and an **LEV** sensor (*light electric vehicle* type).
    - Note: power sensors are not supported on some entry-level Garmin devices (e.g. Edge Explore in the e-bike profile: the power sensor pairing is refused). In that case only the LEV sensor can be paired: battery and range are recorded, power and cadence are not.

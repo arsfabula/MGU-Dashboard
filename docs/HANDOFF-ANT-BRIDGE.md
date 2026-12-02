@@ -2988,12 +2988,17 @@ particularités**, et en donne la trame en 5 points, reprise mot pour mot dans
 5. sur ce second appareil, démarrer une activité et **configurer les champs
    natifs Garmin** que l'on veut voir.
 
-Point 2, précision d'honnêteté : le conflit « installé des deux côtés » est
-une **consigne du partenaire, pas une observation de la session**. Le
-mécanisme plausible est connu de notre code : le numéro d'appareil est
-**fixe, 5101** (`$.NUMBER_LEV`/`$.NUMBER_BP`), donc deux installations
-éméteraient le même signal au même numéro et le récepteur ne pourrait pas
-les distinguer. Si un utilisateur rencontre ce conflit, la marque `dn=5101`
-aux deux journaux trancherait ; aucune sortie faite ne l'a testé.
+Point 2, corrigé le jour même par le partenaire : j'avais écrit que le
+conflit « installé des deux côtés » n'était pas observé et j'avais proposé
+un mécanisme ANT+ (numéro fixé à 5101, deux émissions au même numéro).
+**Faux sur les deux points.** Le conflit **a été observé le 2/12**, et il
+est **côté Bluetooth, pas ANT+** : les deux appareils installés tentent de
+se connecter au vélo en BLE simultanément et la communication devient
+instable. Le vélo (liaison Pinion/Sigma) n'accepte donc pas deux connexions
+BLE stables à la fois — c'est d'ailleurs ce qui donne tout son sens à
+l'architecture : **un seul appareil connecté en BLE au vélo, le pont ANT+
+partageant les données avec les autres**. Le scénario « deux émissions
+ANT+ au même numéro 5101 » n'a jamais été observé et n'a plus de portée
+sur ce conflit. Consigné dans les deux QUICKSTART sous « observé ».
 
 Question §50 fermée ; rien de technique n'a changé — documentation seule.

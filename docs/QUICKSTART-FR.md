@@ -33,7 +33,7 @@ Continu (puissance, cadence, assistance, batterie, autonomie) + résumé et par 
 Le pont ANT+ permet à un premier appareil connecté au MGU de réémettre les données comme capteurs sans fil vers un second appareil (par ex. un compteur), qui les enregistre dans ses champs natifs.
 
 1. **Deux appareils pris en charge** : les deux doivent être des appareils Garmin figurant dans la liste des appareils compatibles avec MGU Dashboard.
-2. **Installez MGU Dashboard sur un seul des deux.** Installé sur les deux, chaque appareil réémet le même signal ANT+ : conflit.
+2. **Installez MGU Dashboard sur un seul des deux.** Observé : installés sur les deux, les appareils tentent de se connecter au vélo en Bluetooth en même temps et la communication devient instable. Laissez un seul appareil connecté au vélo ; c'est le pont ANT+ qui transmet au second.
 3. **Configurez le champ de données et démarrez-le** : ajoutez-le aux écrans d'une activité, activez le **Pont ANT+** (désactivé par défaut) dans **Réglages ▸ Champs Connect IQ ▸ MGU Dashboard**, puis démarrez l'activité.
 4. **Sur le second appareil, connectez les deux capteurs** que le premier réémet : un capteur de **puissance** (type « bike power ») et un capteur **LEV** (type « light electric vehicle »).
    - À savoir : les capteurs de puissance ne sont pas pris en charge par certains appareils Garmin d'entrée de gamme (ex. Edge Explore en profil vélo électrique : l'appairage du capteur de puissance est refusé). Dans ce cas seul le capteur LEV peut être connecté : batterie et autonomie sont enregistrées, pas la puissance ni la cadence.
