@@ -44,5 +44,6 @@ Le pont ANT+ permet à un premier appareil connecté au MGU de réémettre les d
 - « Recherche… » en continu : rapprochez-vous, moteur allumé.
 - « En attente… » : relancez l'activité ou redémarrez le moteur.
 - Pas d'appairage : vélo déjà appairé, ou oubliez-le dans le Bluetooth.
+- Données qui sautent, connexions instables : un second appareil a MGU Dashboard ? Le vélo ne gère pas deux connexions Bluetooth à la fois — retirez le champ du second appareil (voir « Utiliser deux appareils »).
 - Aiguille toujours au maximum : FTP « Auto » trop bas, choisissez une valeur.
 - Sans vélo ou écran blanc au simulateur : **Mode démo**, puis à désactiver.

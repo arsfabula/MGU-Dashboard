@@ -44,5 +44,6 @@ The ANT+ Bridge lets a first device connected to the MGU re-broadcast the data a
 - "Scanning…" all the time: move closer, motor on.
 - "Waiting…": restart the activity or power-cycle the motor.
 - No pairing: bike already paired, or forget it in the watch's Bluetooth settings.
+- Data dropping out, unstable connections: does a second device have MGU Dashboard? The bike does not handle two Bluetooth connections at once — remove the data field from the second device (see "Using two devices").
 - Needle pinned at the top: "Auto" FTP too low, pick a value.
 - No bike, or white screen in the simulator: turn **Demo mode** on, then off.
