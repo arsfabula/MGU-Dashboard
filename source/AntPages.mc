@@ -715,7 +715,10 @@ function levAllowedTest(logger as Test.Logger) as Boolean {
 }
 
 //! Reconstruct a 1.5-octet speed from the emitted bytes - written here, not in
-//! the builder, so the test does not depend on the code it checks.
-function _speed(p as Array<Number>) as Number {
+//! the builder, so the test does not depend on the code it checks.  Elle est
+//! annotée comme le reste du fichier : sans ça, cet utilitaire de test restait
+//! compilé dans les produits où tout le bloc ANT+ est pourtant exclu
+//! (vu dans le .prg.debug.xml d'enduro : `parent="globals" symbol="_speed"`).
+(:antx) function _speed(p as Array<Number>) as Number {
     return p[6] + ((p[7] & 0x0F) << 8);
 }
