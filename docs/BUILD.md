@@ -66,7 +66,7 @@ the counterfactual, “would this product fit **with** the bridge”, and only
 ```
 # 1. which products would NOT fit with the bridge — this is what the block lists
 python tools/memory-audit.py --bridge --out %TEMP%\gate-bridge.csv        # ~15 min
-python tools/memory-gate.py --audit %TEMP%\gate-bridge.csv --write --today 2026-12-02
+python tools/memory-gate.py --audit %TEMP%\gate-bridge.csv --write
 python tools/memory-gate.py --audit %TEMP%\gate-bridge.csv --check
 
 # 2. does everything we publish fit as configured? must report 0 over, 0 failures

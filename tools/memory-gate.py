@@ -11,8 +11,8 @@ Deux données, pas d'opinion :
   Le bloc exclut les produits mesurés trop grands, pas ceux qui ont une petite
   limite.
 
-    python tools/memory-audit.py --out %TEMP%\\gate.csv
-    python tools/memory-gate.py --audit %TEMP%\\gate.csv --write --today 2026-12-02
+    python tools/memory-audit.py --bridge --out %TEMP%\\gate.csv   # la taille AVEC pont
+    python tools/memory-gate.py --audit %TEMP%\\gate.csv --write
     python tools/memory-gate.py --audit %TEMP%\\gate.csv --check
 
 À rejouer après tout changement de SDK, de source ou de liste de produits
@@ -24,6 +24,7 @@ import io
 import os
 import re
 import sys
+import time
 import zipfile
 import xml.etree.ElementTree as ET
 
@@ -125,7 +126,8 @@ def main():
     ap.add_argument('--jungle', default='monkey.jungle')
     ap.add_argument('--manifest', default=MANIFEST)
     ap.add_argument('--audit', required=True, help='CSV produit par tools/memory-audit.py')
-    ap.add_argument('--today', default='(date non fournie)')
+    ap.add_argument('--today', default=time.strftime('%Y-%m-%d'),
+                    help="date rappelée dans l'en-tête du bloc (défaut : aujourd'hui)")
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument('--write', action='store_true')
     mode.add_argument('--check', action='store_true')
