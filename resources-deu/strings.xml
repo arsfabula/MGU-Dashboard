@@ -27,4 +27,6 @@
     <string id="DemoMode">Demo-Modus</string>
     <string id="Labels">Beschriftungen</string>
     <string id="AntBridge">ANT+-Brücke</string>
+    <string id="FtpPrompt">FTP in Watt, 0 = Auto</string>
+    <string id="FtpError">0 bis 400 Watt</string>
 </resources>
