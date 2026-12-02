@@ -22,8 +22,15 @@ class EbikeDataField extends WatchUi.DataField {
         //! cité sans une marque que lui seul imprime) et diagnostic direct :
         //! H2 a montré que la config résolue sur l'appareil peut différer du
         //! build (le magasin de propriétés garde la valeur matérialisée au
-        //! premier install). Cette ligne est le témoin du contraire.
-        System.println("APP s1 demo=" + EbikeConfig.isDemo() + " bridge=" + EbikeConfig.isBridgeEnabled());
+        //! premier install). Cette ligne est le témoin du contraire.  Le champ
+        //! `bridge=` n'est imprimé que là où le pont existe : sur les produits
+        //! sans pont, le réglage ne veut rien dire et la ligne ne doit pas le
+        //! faire croire.
+        var marker = "APP s1 demo=" + EbikeConfig.isDemo();
+        if (AntBridge.isSupported()) {
+            marker += " bridge=" + EbikeConfig.isBridgeEnabled();
+        }
+        System.println(marker);
         _model = model;
         _ble = ble;
         _demo = demo;
@@ -122,7 +129,7 @@ class EbikeDataField extends WatchUi.DataField {
             //! connected et lastUpdate à chaque tick, donc AntBridge.isFresh
             //! est vrai sans entorse. Le réglage « pont » reste maître.
             var dbridge = _bridge;
-            if (dbridge == null && EbikeConfig.isBridgeEnabled()) {
+            if (dbridge == null && AntBridge.isSupported() && EbikeConfig.isBridgeEnabled()) {
                 var mb = new AntBridge(_model);
                 _bridge = mb;
                 if (ble != null) {
@@ -144,7 +151,7 @@ class EbikeDataField extends WatchUi.DataField {
             //! « capteurs introuvables »). stop() est idempotent, et
             //! startBridge n'est pas atteignable ici : le champ est
             //! proprietaire de son pont quand l'app ne lui en a pas donné un.
-            if (_bridge == null && ble != null && EbikeConfig.isBridgeEnabled()) {
+            if (_bridge == null && ble != null && AntBridge.isSupported() && EbikeConfig.isBridgeEnabled()) {
                 var mb = new AntBridge(_model);
                 _bridge = mb;
                 ble.setBridge(mb);
@@ -815,7 +822,7 @@ class EbikeField extends Application.AppBase {
     //! started in demo mode too (see getInitialView / _ensureMode): the
     //! draw pump (onIdleBeat) feeds it even with no BLE frames.
     private function startBridge(model as EbikeData, ble as BleManager) as Void {
-        if (!EbikeConfig.isBridgeEnabled()) {
+        if (!AntBridge.isSupported() || !EbikeConfig.isBridgeEnabled()) {
             return;
         }
         var bridge = new AntBridge(model);
@@ -846,7 +853,7 @@ class EbikeField extends Application.AppBase {
             //! Le pont suit le même rule que _ensureMode : le banc H le veut
             //! vivant en démo (un seul émetteur à l'antenne, §19 du dossier).
             var dbridge = _bridge;
-            if (dbridge == null && EbikeConfig.isBridgeEnabled()) {
+            if (dbridge == null && AntBridge.isSupported() && EbikeConfig.isBridgeEnabled()) {
                 var mb = new AntBridge(model);
                 _bridge = mb;
                 if (ble != null) {
