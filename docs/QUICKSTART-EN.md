@@ -19,6 +19,7 @@ An **unofficial** Connect IQ data field for e-bikes (Pinion MGU motor): arc-shap
 Activity ▸ **Activity Settings** ▸ **Connect IQ Fields** ▸ **MGU Dashboard**.
 
 - **Demo mode**: simulated data, no bike.
+- **ANT+ Bridge**: re-emits the bike's data (power, cadence) as an ANT+ signal so the device records it in its own standard fields. **Off by default**; turn it on if you want those fields in your activity.
 - **Labels**: each metric's name (on by default).
 - **Metrics**: Motor, Cadence, Assist, Battery, Range — show or hide. The gauge is always shown.
 - **FTP**: **Auto** by default, your Garmin profile FTP (else 200 W). The gauge scale is **2× FTP**; otherwise a manual value from 60 to 400 W.

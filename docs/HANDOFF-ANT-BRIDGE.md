@@ -2714,3 +2714,27 @@ publication, qui se fait dans les conditions où les champs marchent.
 Après l'upload store ou beta : une sortie Edge + une sortie Epix, pont activé et
 désactivé, puis décoder les `.fit` (notre `fit-check`-style : definitions ET
 valeurs sur records/session/lap). C'est la seule preuve de P4 qui vaille.
+
+
+## 47. Le pont ANT+ repart désactivé par défaut pour la publication (2026-12-02)
+
+Demande partenaire avant publication : le réglage `cfgBridge` doit être **OFF par
+défaut** ; l'utilisateur l'activera lui-même. L'ON forcé venait de D5
+(`7d3cecb`, 27/11) : l'Edge Explore n'ouvrant jamais le menu d'options d'un champ
+de données, un défaut OFF semblait inaccessible sur l'appareil même que le pont
+cible. La voie reachable est le téléphone (GCM/Express — c'est déjà pour cela que
+les properties `settings.xml` existent, note D5 du 28/11) ; le défaut redevient
+donc OFF, le toggle et la clé restent.
+
+Trois endroits tiennent le défaut, changés ensemble : `resources/settings.xml`
+(valeur déclarée), `EbikeConfig.isBridgeEnabled()` (repli `_getBool(..., false)`)
+et le test `configPropertyNamesResolve` qui épingle les défauts d'une installation
+fraîche (message inversé, il serait passé silencieusement faux sinon).
+
+Marque **`APP s4`** : le défaut est dans le binaire, le `.prg` change d'octets —
+§17. Piège H2 rappelé dans le commentaire : **une installation existante garde sa
+valeur matérialisée au premier install** ; le défaut neuf ne vaut que pour une
+installation fraîche. Sur l'Edge/Epix déjà montés en sideload, le pont restera
+activé tant que le réglage téléphone ne le coupe pas — important pour les sorties
+« pont activé ET désactivé » de l'item 10 : couper explicitement dans GCM, sinon
+les deux sorties se ressembleraient.

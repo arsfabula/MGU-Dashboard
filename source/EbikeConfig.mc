@@ -51,14 +51,15 @@ class EbikeConfig {
         return _getBool($.CFG_KEY_DEMO, false);
     }
 
-    //! The ANT+ re-emission bridge. Default ON for now (measured 2026-11-27:
-    //! the Edge Explore never shows a data field's options menu - neither on
-    //! the device nor in the simulator - so an off-by-default toggle would be
-    //! unreachable on the very device the bridge targets). Decision D5 said
-    //! off; it is on until a way to reach settings is found. The user can
-    //! still flip it off once that path exists - the key and the toggle stay.
+    //! The ANT+ re-emission bridge. OFF by default for the publication
+    //! (partner, 2026-12-02): the user opts in. It was forced ON during the
+    //! November test period (measured 2026-11-27: the Edge Explore never shows
+    //! a data field's options menu, and D5's rationale was that an
+    //! off-by-default toggle would be unreachable on the very device the bridge
+    //! targets) — the toggle is reachable from the phone, which is how it will
+    //! be set. The key and the toggle stay either way.
     public static function isBridgeEnabled() as Boolean {
-        return _getBool($.CFG_KEY_BRIDGE, true);
+        return _getBool($.CFG_KEY_BRIDGE, false);
     }
 
     public static function showLabels() as Boolean {
@@ -156,7 +157,7 @@ function configPropertyNamesResolve(logger as Test.Logger) as Boolean {
     // Reading through EbikeConfig also pins the defaults: an untouched install
     // must read the same on both paths.
     Test.assertEqualMessage($.FORCE_DEMO, $.EbikeConfig.isDemo(), "isDemo follows the compile knob (bench H8: false, product behavior)");
-    Test.assertEqualMessage(true, $.EbikeConfig.isBridgeEnabled(), "bridge on by default (D5: the phone path is the only reachable one on an Edge)");
+    Test.assertEqualMessage(false, $.EbikeConfig.isBridgeEnabled(), "bridge off by default (publication, partner 2026-12-02; it was ON during the November tests, D5)");
     Test.assertEqualMessage(true, $.EbikeConfig.showLabels(), "labels on by default");
     Test.assertEqualMessage(true, $.EbikeConfig.isMetricEnabled($.CFG_KEY_METRIC_ASSIST), "metrics on by default");
     Test.assertEqualMessage(0, $.EbikeConfig.ftpOverride(), "FTP auto by default");

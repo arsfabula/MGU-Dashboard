@@ -9,7 +9,7 @@
          @Properties.<id> must stay parsable.  -->
     <properties>
         <property id="cfgDemo" type="boolean">false</property>
-        <property id="cfgBridge" type="boolean">true</property>
+        <property id="cfgBridge" type="boolean">false</property>
         <property id="cfgLabels" type="boolean">true</property>
         <property id="cfgMetricMotorPower" type="boolean">true</property>
         <property id="cfgMetricCadence" type="boolean">true</property>

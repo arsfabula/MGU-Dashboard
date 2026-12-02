@@ -22,16 +22,17 @@ class EbikeDataField extends WatchUi.DataField {
         //! cité sans une marque que lui seul imprime) et diagnostic direct :
         //! H2 a montré que la config résolue sur l'appareil peut différer du
         //! build (le magasin de propriétés garde la valeur matérialisée au
-        //! premier install). Cette ligne est le témoin du contraire.  `s3` = le
-        //! build de publication après le complément de traductions `.FIT`
-        //! (FtpPrompt/FtpError en deu/fre/ita — l'avertissement du compilateur
-        //! « String id undefined for language » jugé sans suite au §43 était un
-        //! vrai défaut de menu) : le `.prg` a changé d'octets, la sortie de
-        //! validation doit être attribuable à CE binaire-là, pas au `s2` dont il
-        //! hérite tout le reste.  Le champ `bridge=` n'est imprimé que là où le
+        //! premier install). Cette ligne est le témoin du contraire.  `s4` = le
+        //! build de publication : le pont ANT+ repart DÉSACTIVÉ par défaut
+        //! (demande partenaire du 2/12 ; l'ON forcé était le contournement D5
+        //! pour les tests Edge de novembre) — le défaut est dans le binaire,
+        //! la sortie de validation doit être attribuable à CE binaire-là.
+        //! Attention propriété (H2) : une installation existante garde sa
+        //! valeur matérialisée ; le défaut neuf ne vaut que pour une
+        //! installation fraîche.  Le champ `bridge=` n'est imprimé que là où le
         //! pont existe : sur les produits sans pont le réglage ne veut rien dire
         //! et la ligne ne doit pas le faire croire.
-        var marker = "APP s3 demo=" + EbikeConfig.isDemo();
+        var marker = "APP s4 demo=" + EbikeConfig.isDemo();
         if (AntBridge.isSupported()) {
             marker += " bridge=" + EbikeConfig.isBridgeEnabled();
         }
