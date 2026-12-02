@@ -149,14 +149,24 @@ a product whose `datafield` limit is 32 768 B — `Failed loading application`,
 nothing printed (§44: the module cannot fit the execution budget there). Test the
 field in the simulator of a published product (edgeexplore, edge1050, …).
 
-Expected, also not a bug: **a sideloaded `.prg` never writes the `.FIT` developer
-fields** — FitContributor only records for apps installed from the Connect IQ
-store (published or beta). Real rides with a hand-mounted `.prg` cannot prove or
-disprove §46-era FIT questions; use MonkeyGraph (SDK) for off-device checks, and
-real rides after a store/beta install for the product proof (docs/HANDOFF-ANT-
-BRIDGE.md §46). The `*-fit_contributions.json` next to the build must go with
-the `.iq` you upload — Garmin Connect reads the field definitions from the store,
-not from the `.fit`.
+Expected, also not a bug: **the copy Garmin Connect makes of a ride carries no
+`.FIT` developer field while the app is not in the Connect IQ catalog.** The
+device itself does write them — every on-device `.fit` of a ride where the field
+was on the screen carries the 11 definitions and real values, sideload included
+(measured, docs/HANDOFF-ANT-BRIDGE.md §46). So a hand-mounted `.prg` proves the
+device side and says nothing about the Connect side; that half needs a store/beta
+install. Check with the tool in the repo, which reads what to expect from the
+source:
+
+```
+python tools/fit-fields-check.py <activity.fit>          # definitions + values
+python tools/fit-fields-check.py --definitions-only x.fit   # banc / temoin historique
+python tools/fit-fields-check.py --expect-none x_ACTIVITY.fit  # copie Connect pre-publication
+```
+
+The `*-fit_contributions.json` next to the build must go with the `.iq` you
+upload — Garmin Connect reads the field definitions from the store, not from the
+`.fit`.
 
 `monkeydo` does not start the simulator: start `bin\simulator.exe`, wait ~25 s,
 then run it. And for a **data field**, the simulator needs an activity session

@@ -2662,7 +2662,7 @@ stockage.
 `python tools/strings-languages-check.py` après toute touche aux chaînes.
 
 
-## 46. La sortie de validation est concluante ; le `.FIT` ne peut pas prouver FitContributor en sideload (2026-12-02)
+## 46. La sortie de validation est concluante ; nos champs `.FIT` sont bien écrits sur l'appareil, la copie Garmin Connect non (2026-12-02)
 
 ### Ce que la sortie a montré
 
@@ -2672,48 +2672,82 @@ initialisations `APP s3 demo=false bridge=true`, deux blocs sans data puis le fl
 réel (`w=70…260`, `cad=74…78`, âges 3-5 s), `BLE UP/DOWN`, pont ouvert dès le
 départ, HB cohérents. **Affichage, BLE et pont : validés sur l'appareil.**
 
-Par contre les `.fit` de cette sortie (Edge local `2026-12-02-17-24-26.fit`, sync
-`ebike-sandbox/…/25269620602_ACTIVITY.fit`) ne portent **aucune** définition de
-champ développeur : 0 `developer_data_id`, 0 `field_description`, 0 valeur. (Les
-`power`/`cadence` du fichier synchronisé viennent du capteur natif du vélo.)
+D'abord une **erreur de mesure de notre côté**, à connaître parce qu'elle a fait
+perdre une soirée : la sonde cherchait les messages FIT nommés
+`developer_data_index` et `developer_field_id` — ce sont des **champs**, pas des
+messages. Les messages s'appellent `developer_data_id` (l'identité du
+contributeur) et `field_description` (la définition d'un champ). Elle rapportait
+donc 0 partout, y compris sur les fichiers qui en portent 11. Le relevé ci-dessous
+est fait avec `tools/fit-fields-check.py`, qui nomme les bons messages.
 
-### Explication — propriété connue, pas une régression de notre code
+Re-mesuré, sortie du 2/12 :
 
-**FitContributor n'enregistre pas pour une app sideloadée ; il faut l'app
-installée depuis le store (publiée ou en beta).** Confirmation communautaire
-plusieurs fois répétée (forums Garmin, depuis 2015 et reconfirmé depuis : « the
-FIT contributor fields will only show if the app is installed from the store, not
-sideloaded » ; la variante observée varie — soit aucune définition dans le `.fit`,
-soit définitions présentes mais Connect muet — la première est ce que nous mesurons).
-Le partenaire l'a vérifié sur ce projet. Conséquences de travail :
+* **Edge local `E:\GARMIN\Activities\2026-12-02-17-24-26.fit` : les 11 définitions
+  sont présentes** (`Cyclist Power` `native_field_num=7`, `Cadence` =4,
+  `Motor Power` =82, plus 8 autres) et les **valeurs aussi** : 201 records portent
+  une valeur développeur (`Cyclist Power` 10…290 W, `Cadence` 1…87 tr/min,
+  `Battery` 100 %, `Range` 86…157 km, `Motor Power` 10…200 W), session
+  `Avg Power` 67 / `Avg Cadence` 52 / `Min Battery` 100, idem au lap.
+  `application_id` à zéros et `application_version` 0 : c'est la signature d'une
+  app **sans identité de store** (sideload), pas l'absence de contribution.
+* **Copie synchronisée `…\logs\25269620602_ACTIVITY.fit` : 0 définition, 0 valeur.**
+  Les `power`/`cadence` qu'elle porte viennent des champs natifs de la montre.
 
-* la preuve des champs `.FIT` **ne peut pas** se faire sur un `.prg` monté à la
-  main ; elle se fera après publication (ou beta store), sorties réelles sur
-  Epix et Edge, **avec et sans le pont ANT+ activé** (plan du partenaire) ;
-* l'outil de vérification hors store est **MonkeyGraph** (SDK) ou le décodeur FIT
-  sur des sessions de simulateur, pas nos montages Edge ;
-* l'artefact `MGUDASH-fit_contributions.json` reste produit au build et doit
-  accompagner l'`.iq` envoyé au store — c'est ce JSON, lu depuis le store par
-  Connect, qui donne aux champs leur interprétation.
+Census des 31 `.fit` encore sur l'Edge (`E:\GARMIN\Activities`) : **28 portent les 11
+définitions, et 27 portent aussi des valeurs non nulles** — toutes les sorties où le
+champ a tourné avec le vélo connecté, du 16/10 à aujourd'hui (`application_id` à
+zéros partout sauf un fichier du 16/10). Quatre fichiers ne portent rien : 26/11 21:06,
+26/11 22:04, 27/11 20:20 (aucune définition — candidate explication, le champ
+n'était pas au profil de l'activité, et un datafield ne contribue que s'il est dans
+les écrans de l'activité) et 16/10 12:43 (définitions présentes, valeurs toutes à
+zéro : sortie sans data). Le seul `.fit` synchronisé qui portait les 11 champs,
+`25205307891_ACTIVITY.fit` (26/11 14:21), est aussi le seul avec un `application_id`
+**réel** et `application_version` 11 : une identité de store, donc. Ce point-là reste
+**non élucidé** (le prototype BPTXDF1 n'a jamais été commité, son mode d'installation
+n'a pas été retrouvé) ; il ne change rien à la preuve du dessus.
+
+### Ce que l'on sait maintenant, et ce que la publication doit encore prouver
+
+* Côté **appareil**, FitContributor écrit bien ses champs en sideload : preuve sur
+  matériel, sur des sorties réelles, depuis des mois. P4 n'est pas en défaut.
+* Côté **Garmin Connect**, rien ne passe tant que l'app n'est pas au catalogue :
+  la copie synchronisée de la même sortie ne porte ni définition ni valeur. C'est
+  la propriété noncée par le partenaire (« les FitContributor ne fonctionnent
+  qu'avec l'app publiée ») et documentée par la communauté depuis 2015 : Connect a
+  besoin des métadonnées de l'app du store pour porter et interpréter les champs
+  (forums Garmin, « the FIT contributor fields will only show if the app is
+  installed from the store, not sideloaded »). **C'est là que la publication
+  change le résultat**, et c'est ce que l'item 10 du strip ira mesurer.
+* L'artefact `MGUDASH-fit_contributions.json` est produit au build et doit
+  accompagner l'`.iq` envoyé au store : c'est lui, lu depuis le catalogue, qui
+  donne aux champs leur interprétation côté Connect.
 
 Ce que l'enquête a éliminé au passage (et qu'il ne faudra pas rejouer) :
 l'architecture est celle du sample officiel `MoxyField` (`AppBase` +
 `WatchUi.DataField` + `createField`) ; la permission `FitContributor` est au
 manifest ; `resources/fitcontributions.xml` est inchangé depuis toujours ; les
-SDK 9.1.0 et 9.3.0 produisent le même `fit_contributions.json` octet pour octet.
+SDK 9.1.0 et 9.3.0 produisent le même `fit_contributions.json` octet pour octet ;
+et les entrées de manifeste `type="datafield" entry="EbikeField"` (classe
+`AppBase`) sont le patron du sample — pas la cause du symptôme, qui n'existait pas.
 
-Point honnête non résolu : les sorties du 26/11 (`.fit` 25205307891, etc.)
-portaient les 11 champs — même Edge, app non publiée à l'époque. Mode
-d'installation de cette version-là non retrouvé (le prototype BPTXDF1 n'a jamais
-été commité). Si un beta-test futur montrait les champs en conditions de store,
-ce contre-exemple n'aurait plus d'importance ; il n'en a aucune pour la
-publication, qui se fait dans les conditions où les champs marchent.
+Détail mesuré, à ne pas prendre pour un défaut : les trois champs mappés sur un
+champ natif (`:nativeNum`) écrivent leur valeur **dans l'emplacement développeur**
+sur les fichiers actuels, alors que le fichier du 26/11 les laissait à 0 et
+portait les valeurs dans `power`/`cadence` natifs. L'outil accepte les deux
+endroits et dit lequel porte la valeur.
 
-### Rejouer / vérifier après publication
+### Rejouer / vérifier
 
-Après l'upload store ou beta : une sortie Edge + une sortie Epix, pont activé et
-désactivé, puis décoder les `.fit` (notre `fit-check`-style : definitions ET
-valeurs sur records/session/lap). C'est la seule preuve de P4 qui vaille.
+`python tools/fit-fields-check.py <activity.fit>` — l'attente est **lue dans la
+source** (les `createField` de `source/EbikeFitContributor.mc` + le nombre de
+`fitField` du XML) : si le code ajoute un champ, l'outil le demande. Rouge si une
+définition manque ou si un champ défini ne porte aucune valeur non nulle ;
+`--definitions-only` pour un fichier de banc, `--expect-none` pour la copie
+Connect d'une app non publiée (le cas attendu comme vide, ci-dessus).
+
+Après installation depuis le store : une sortie Edge + une sortie Epix, pont
+activé et désactivé, juger **la copie synchronisée** (c'est elle qui est vide
+aujourd'hui), définitions ET valeurs. C'est la seule preuve de P4 qui manque.
 
 
 ## 47. Le pont ANT+ repart désactivé par défaut pour la publication (2026-12-02)
