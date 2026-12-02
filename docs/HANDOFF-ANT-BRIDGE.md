@@ -2660,3 +2660,57 @@ stockage.
 `python tools/memory-audit.py --out %TEMP%\gate.csv` (110 produits, morceaux
 **séquentiels**), puis `memory-gate.py --audit … --write` / `--check`, et
 `python tools/strings-languages-check.py` après toute touche aux chaînes.
+
+
+## 46. La sortie de validation est concluante ; le `.FIT` ne peut pas prouver FitContributor en sideload (2026-12-02)
+
+### Ce que la sortie a montré
+
+Monté : s3 (`E:\GARMIN\Apps\MGUDASH.PRG`, md5 `981B96678492217353C9F11023829322`).
+Sortie Edge+Epix du 2/12 17:24. Journal `Apps\LOGS\MGUDASH.TXT` : trois
+initialisations `APP s3 demo=false bridge=true`, deux blocs sans data puis le flux
+réel (`w=70…260`, `cad=74…78`, âges 3-5 s), `BLE UP/DOWN`, pont ouvert dès le
+départ, HB cohérents. **Affichage, BLE et pont : validés sur l'appareil.**
+
+Par contre les `.fit` de cette sortie (Edge local `2026-12-02-17-24-26.fit`, sync
+`ebike-sandbox/…/25269620602_ACTIVITY.fit`) ne portent **aucune** définition de
+champ développeur : 0 `developer_data_id`, 0 `field_description`, 0 valeur. (Les
+`power`/`cadence` du fichier synchronisé viennent du capteur natif du vélo.)
+
+### Explication — propriété connue, pas une régression de notre code
+
+**FitContributor n'enregistre pas pour une app sideloadée ; il faut l'app
+installée depuis le store (publiée ou en beta).** Confirmation communautaire
+plusieurs fois répétée (forums Garmin, depuis 2015 et reconfirmé depuis : « the
+FIT contributor fields will only show if the app is installed from the store, not
+sideloaded » ; la variante observée varie — soit aucune définition dans le `.fit`,
+soit définitions présentes mais Connect muet — la première est ce que nous mesurons).
+Le partenaire l'a vérifié sur ce projet. Conséquences de travail :
+
+* la preuve des champs `.FIT` **ne peut pas** se faire sur un `.prg` monté à la
+  main ; elle se fera après publication (ou beta store), sorties réelles sur
+  Epix et Edge, **avec et sans le pont ANT+ activé** (plan du partenaire) ;
+* l'outil de vérification hors store est **MonkeyGraph** (SDK) ou le décodeur FIT
+  sur des sessions de simulateur, pas nos montages Edge ;
+* l'artefact `MGUDASH-fit_contributions.json` reste produit au build et doit
+  accompagner l'`.iq` envoyé au store — c'est ce JSON, lu depuis le store par
+  Connect, qui donne aux champs leur interprétation.
+
+Ce que l'enquête a éliminé au passage (et qu'il ne faudra pas rejouer) :
+l'architecture est celle du sample officiel `MoxyField` (`AppBase` +
+`WatchUi.DataField` + `createField`) ; la permission `FitContributor` est au
+manifest ; `resources/fitcontributions.xml` est inchangé depuis toujours ; les
+SDK 9.1.0 et 9.3.0 produisent le même `fit_contributions.json` octet pour octet.
+
+Point honnête non résolu : les sorties du 26/11 (`.fit` 25205307891, etc.)
+portaient les 11 champs — même Edge, app non publiée à l'époque. Mode
+d'installation de cette version-là non retrouvé (le prototype BPTXDF1 n'a jamais
+été commité). Si un beta-test futur montrait les champs en conditions de store,
+ce contre-exemple n'aurait plus d'importance ; il n'en a aucune pour la
+publication, qui se fait dans les conditions où les champs marchent.
+
+### Rejouer / vérifier après publication
+
+Après l'upload store ou beta : une sortie Edge + une sortie Epix, pont activé et
+désactivé, puis décoder les `.fit` (notre `fit-check`-style : definitions ET
+valeurs sur records/session/lap). C'est la seule preuve de P4 qui vaille.

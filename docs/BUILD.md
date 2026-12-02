@@ -149,6 +149,15 @@ a product whose `datafield` limit is 32 768 B — `Failed loading application`,
 nothing printed (§44: the module cannot fit the execution budget there). Test the
 field in the simulator of a published product (edgeexplore, edge1050, …).
 
+Expected, also not a bug: **a sideloaded `.prg` never writes the `.FIT` developer
+fields** — FitContributor only records for apps installed from the Connect IQ
+store (published or beta). Real rides with a hand-mounted `.prg` cannot prove or
+disprove §46-era FIT questions; use MonkeyGraph (SDK) for off-device checks, and
+real rides after a store/beta install for the product proof (docs/HANDOFF-ANT-
+BRIDGE.md §46). The `*-fit_contributions.json` next to the build must go with
+the `.iq` you upload — Garmin Connect reads the field definitions from the store,
+not from the `.fit`.
+
 `monkeydo` does not start the simulator: start `bin\simulator.exe`, wait ~25 s,
 then run it. And for a **data field**, the simulator needs an activity session
 already running with the field on screen: measured on 2026-11-27, pushing a data
