@@ -2283,3 +2283,43 @@ aucune constante de banc — si les watts du .FIT de l'epix suivent la puissance
 relire contre `w=` du journal), le pont est correct et la publication s'ouvre (au strip de publication
 : retrait de l'instrumentation, re-gate enduro, décision numéro d'appareil 5101 vs 4661, version
 manifest, et la question Beta/enregistreur P4 tranchée avec l'utilisateur).
+
+## 42. Sorties réelles s1 jugées : puissance cohérente Edge↔epix sur DEUX profils, dont le profil eMTB qui donnait le facteur 0,2 — la réception est close en conditions réelles (2026-12-02, 07:32 et 09:23 heure montre)
+
+Montage `APP s1` dépouillé (watts réels du vélo, aucune constante de banc). Deux sorties du même jour,
+mêmes capteurs, même vélo :
+
+- `.FIT 25264843384` — profil « Vélo électrique » (2/28) : 732 points, moyenne 57 W, max 230 W,
+  cadence réelle 71 médiane / 99 max, zéros aux arrêts. Émetteurs : notre pont uniquement.
+- `.FIT 25265611900` — profil **eMTB (2/47)** — le profil exact des sorties D-G au facteur médian 0,24 :
+  745 points, moyenne 50 W, max 262 W, même structure réelle. Émetteurs : notre pont uniquement.
+
+L'utilisateur a observé en direct la puissance affichée sur l'edge (notre champ, valeur du modèle FD6D)
+et sur l'epix **cohérentes** pendant les deux sorties.
+
+### Contrôles chiffrés sur les .FIT
+
+- Empreinte « échelle couple » (le défaut H17/H18, puissance×cadence ≈ 61 120) : **0/388 et 0/353
+  points** dans la bande — l'artefact a disparu des deux enregistrements.
+- Puissance×cadence varie de 1 311 à 20 698 (médiane ~6 000-7 000, soit ~85 W en pédalant) : variété
+  physique réelle, suivant le terrain, pas un estimateur lissé ni un rapport figé.
+- Les deux sessions sont mutuellement cohérentes (57 vs 50 W de moyenne, 230 vs 262 W de max, même
+  profil de cadence) — ce que deux mesures du même vélo doivent produire.
+- Queue de journal (sortie 1, t=738-832 après rotation) alignée : les points communs concordent
+  (0/0 aux arrêts, reprise w=50/cad=71 juste après la fin de l'enregistrement montre).
+
+### Verdict
+
+**La campagne de réception est close en conditions réelles.** La loi §40 tient sur deux profils
+différents, en vraie sortie, sans constante de banc. Le seul défaut historique survivant (facteur 0,24
+du profil 47) est éteint par l'encodage : événement par tour + cumul watts-tour + watts en [6-7].
+
+### Ce qui reste avant publication (le strip de publication)
+
+1. Retrait de l'instrumentation de campagne dans le binaire (histogramme des codes RF, pageHex,
+   statistiques W=, compteurs détaillés) → re-mesure de la gate enduro (32 768 ; dernier mesuré
+   37 337 avec instrumentation).
+2. Décision numéro d'appareil : rester à 5101 (prouvé sur tout le matériel) — recommandé.
+3. Version du manifest à la publication ; la question Beta/enregistreur (P4) est sans objet pour le
+   diagnostic — ne resterait pertinente que pour du support futur.
+4. Une sortie sur le build de publication (après retrait de l'instrumentation) avant mise en ligne.
