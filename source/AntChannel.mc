@@ -21,17 +21,17 @@ import Toybox.Test;
 //! l'Edge, `_state == "OPEN"` répondait faux alors que _state valait « OPEN »
 //! — 38 acquisitions accordées, aucune trame émise.  Les noms ne servent
 //! qu'au journal.
-const ST_CLOSED = 0;
-const ST_OPEN = 1;
-const ST_CFGREF = 2;
-const ST_OPENREF = 3;
-const ST_THREW = 4;
+(:antx) const ST_CLOSED = 0;
+(:antx) const ST_OPEN = 1;
+(:antx) const ST_CFGREF = 2;
+(:antx) const ST_OPENREF = 3;
+(:antx) const ST_THREW = 4;
 
 // Budget de journal par canal : au-delà, plus rien n'est écrit — une boucle
 // de réessai refusée ne doit pas tourner le journal en boucle elle non plus.
-const LOG_LIMIT = 60;
+(:antx) const LOG_LIMIT = 60;
 
-class AntChannel {
+(:antx) class AntChannel {
     private var _name as String;
     private var _deviceType as Number;
     private var _deviceNumber as Number;
@@ -243,7 +243,7 @@ class AntChannel {
 //! ':AntChannel' »).
 //! ---------------------------------------------------------------------------
 
-(:test)
+(:antx :test)
 function channelStateMachineTest(logger as Test.Logger) as Boolean {
     // Le défaut historique (sortie Edge du 2026-11-26, journal BPTXDF1.TXT) :
     // l'etat etait reconnu par chaine, `==` repondait faux, et la sonde avait

@@ -42,53 +42,53 @@ import Toybox.Test;
 //! notre identité soit la montre n'écoute pas nos octets : une valeur posée
 //! constante de 200 W n'apparaît jamais à l'enregistrement quand le vélo est
 //! sous tension. Numéro de banc totalement libre, identité commune conservée.
-const NUMBER_BP = 5101;
-const NUMBER_LEV = 5101;
-const TYPE_BP = 11;
-const TYPE_LEV = 20;
+(:antx) const NUMBER_BP = 5101;
+(:antx) const NUMBER_LEV = 5101;
+(:antx) const TYPE_BP = 11;
+(:antx) const TYPE_LEV = 20;
 
 // 8182 pour Bicycle Power (Table 5-2 du profil : « all receivers shall use the
 // 8182 period »), 8192 pour LEV (Table 4-2).  DeviceConfig.DEFAULT_MESSAGE_PERIOD
 // vaut 8192 : un seul défaut commun donnerait un capteur de puissance hors
 // profil, et c'est précisément le piège que ces deux constantes séparent.
-const PERIOD_BP = 8182;
-const PERIOD_LEV = 8192;
+(:antx) const PERIOD_BP = 8182;
+(:antx) const PERIOD_LEV = 8192;
 
 //! Campagne de réception (phase B) : à true, le second canal n'est jamais
 //! demandé, et notre empreinte sur le RF 57 retombe de 8 trames/s a 4 — c'est
 //! le seul levier qui soit a nous, les deux profils imposent le canal 57 et le
 //! Bicycle Power impose 8182 ([SD_0003]).  Le produit livre false : les pages
 //! LEV portent la batterie et l'autonomie a la montre.  Le test le verrouille.
-const LEV_DISABLED = false;
+(:antx) const LEV_DISABLED = false;
 
-const RF_CHANNEL = 57;
-const TX_TYPE = 0x05;
-const INVALID = 0xFF;
+(:antx) const RF_CHANNEL = 57;
+(:antx) const TX_TYPE = 0x05;
+(:antx) const INVALID = 0xFF;
 
 // Clé du réseau géré ANT+, en 64 et en 128 bits (même clé, complétée de zéros) :
 // c'est la combinaison qui a fait appairer l'epix.
-const NETWORK_KEY_64 = [0xB9, 0xA5, 0x21, 0xFB, 0xBD, 0x72, 0xC3, 0x45];
-const NETWORK_KEY_128 = [0xB9, 0xA5, 0x21, 0xFB, 0xBD, 0x72, 0xC3, 0x45, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
+(:antx) const NETWORK_KEY_64 = [0xB9, 0xA5, 0x21, 0xFB, 0xBD, 0x72, 0xC3, 0x45];
+(:antx) const NETWORK_KEY_128 = [0xB9, 0xA5, 0x21, 0xFB, 0xBD, 0x72, 0xC3, 0x45, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
 
 // Identité du capteur émis, celle prouvée sur l'appareil.
-const MANUFACTURER_ID = 1;
-const MODEL_NUMBER = 0x5431;
-const HW_REVISION = 1;
-const SW_REVISION = 1;
+(:antx) const MANUFACTURER_ID = 1;
+(:antx) const MODEL_NUMBER = 0x5431;
+(:antx) const HW_REVISION = 1;
+(:antx) const SW_REVISION = 1;
 
 // Champs non exercés par le pont : « non disponible » selon les tables.
-const TEMP_UNKNOWN = 0x00;
-const TRAVEL_NONE = 0x00;
-const SYSTEM_NONE = 0x00;
-const GEAR_NONE = 0x00;
-const ERROR_NONE = 0x00;
+(:antx) const TEMP_UNKNOWN = 0x00;
+(:antx) const TRAVEL_NONE = 0x00;
+(:antx) const SYSTEM_NONE = 0x00;
+(:antx) const GEAR_NONE = 0x00;
+(:antx) const ERROR_NONE = 0x00;
 
 // Réessai d'un canal fermé : une tentative tous les 5 battements du pont,
 // jamais à chaque battement.  Un battement = une trame BLE entrante OU un
 // cycle de dessin passé la garde de pompage (mesuré 2026-11-27 : le FD6D
 // notifie à 5,75/s en roue et ~0,4/s une fois immobile — sans seconde source,
 // le pont se taisait avec le vélo).
-const RETRY_FRAMES = 5;
+(:antx) const RETRY_FRAMES = 5;
 
 // Garde partagée des deux sources de battement : jamais deux battements à
 // moins de ce délai.  250 ms, la période des canaux (PERIOD_BP 8182 et
@@ -96,7 +96,7 @@ const RETRY_FRAMES = 5;
 // période n'émet aucune page de plus.  Le cycle de dessin (~1/s mesuré) ne
 // fait alors rien quand le BLE coule (5,75/s) et prend le relais quand le
 // vélo se tait (~0,4/s).
-const PUMP_MIN_MS = 250;
+(:antx) const PUMP_MIN_MS = 250;
 
 //! Battement d'etat dans le journal de l'appareil (une ligne complete, compteurs
 //! radio par canal).  Valeur produit : 30 s.  Ramene a 20 s pendant la campagne
@@ -104,9 +104,9 @@ const PUMP_MIN_MS = 250;
 //! remis a 30 s au dépouillement H19 (§41), la question de la reception etant
 //! fermee.  Le journal ne tourne que s'il existe (cf. docs/BUILD.md) : sans
 //! fichier, un released install n'ecrit rien.
-const HB_MS = 30000;
+(:antx) const HB_MS = 30000;
 
-class AntPages {
+(:antx) class AntPages {
     //! Common Page 16 (0x10), Table 8-1 : compteur d'événement sur 7 bits
     //! (bit 7 = Pedal Differentiation, non supporté), octet 2 réservé à 0xFF
     //! faute de répartition gauche/droite, cadence en 1/tpm, et deux u16 petit
@@ -272,7 +272,7 @@ class AntPages {
 //! trame après chaque ouverture du canal).
 //! ---------------------------------------------------------------------------
 
-class AntSchedule {
+(:antx) class AntSchedule {
     //! Bicycle Power : cycle de 121 trames — 0x50 au rang 0, 0x51 au rang 1,
     //! la page principale 0x10 ailleurs.  C'est le cycle le plus long qui
     //! respecte « principale >= 1 sur 9 » et « communes >= 1 sur 121 »
@@ -378,7 +378,7 @@ class AntSchedule {
 //! ou des watts absents du .FIT.  Ports de la suite du banc verrouillés ici.
 //! ---------------------------------------------------------------------------
 
-(:test)
+(:antx :test)
 function bpPowerPageLayoutTest(logger as Test.Logger) as Boolean {
     var p = $.AntPages.bpPowerPage(3, 60, 300, 140);
     Test.assertEqualMessage(8, p.size(), "8-byte frame");
@@ -392,7 +392,7 @@ function bpPowerPageLayoutTest(logger as Test.Logger) as Boolean {
     return true;
 }
 
-(:test)
+(:antx :test)
 function bpPowerPageWrapsTest(logger as Test.Logger) as Boolean {
     // The event counter is 7 bits: at 128 it restarts at 0, never into the
     // reserved bit. The joule counter wraps at 16 bits (measured: a receiver
@@ -405,7 +405,7 @@ function bpPowerPageWrapsTest(logger as Test.Logger) as Boolean {
     return true;
 }
 
-(:test)
+(:antx :test)
 function bpPowerPageInvalidTest(logger as Test.Logger) as Boolean {
     // Cadence has a spec invalid marker (Table 8-1: 0xFF); the u16 force
     // fields have none, so a missing power is sent as 0 W (not pedalling).
@@ -416,7 +416,7 @@ function bpPowerPageInvalidTest(logger as Test.Logger) as Boolean {
     return true;
 }
 
-(:test)
+(:antx :test)
 function bpManufacturerPageTest(logger as Test.Logger) as Boolean {
     var p = $.AntPages.bpManufacturerPage();
     Test.assertEqualMessage(8, p.size(), "8-byte frame");
@@ -429,7 +429,7 @@ function bpManufacturerPageTest(logger as Test.Logger) as Boolean {
     return true;
 }
 
-(:test)
+(:antx :test)
 function bpProductPageTest(logger as Test.Logger) as Boolean {
     var p = $.AntPages.bpProductPage();
     Test.assertEqualMessage(8, p.size(), "8-byte frame");
@@ -447,7 +447,7 @@ function bpProductPageTest(logger as Test.Logger) as Boolean {
     return true;
 }
 
-(:test)
+(:antx :test)
 function levSpeedSystem1PageTest(logger as Test.Logger) as Boolean {
     var p = $.AntPages.levSpeedSystem1Page(1, 255);
     Test.assertEqualMessage(8, p.size(), "8-byte frame");
@@ -468,7 +468,7 @@ function levSpeedSystem1PageTest(logger as Test.Logger) as Boolean {
     return true;
 }
 
-(:test)
+(:antx :test)
 function levSpeedDistancePageTest(logger as Test.Logger) as Boolean {
     var p = $.AntPages.levSpeedDistancePage(12345, 300, 250);
     Test.assertEqualMessage(8, p.size(), "8-byte frame");
@@ -487,7 +487,7 @@ function levSpeedDistancePageTest(logger as Test.Logger) as Boolean {
     return true;
 }
 
-(:test)
+(:antx :test)
 function levBatteryStatePageTest(logger as Test.Logger) as Boolean {
     var p = $.AntPages.levBatteryStatePage(83, 40, 1, 250);
     Test.assertEqualMessage(8, p.size(), "8-byte frame");
@@ -507,7 +507,7 @@ function levBatteryStatePageTest(logger as Test.Logger) as Boolean {
     return true;
 }
 
-(:test)
+(:antx :test)
 function profileIdentityTest(logger as Test.Logger) as Boolean {
     // Constants compared to the spec values, never to each other: they fail
     // the day someone edits a constant, which is exactly the point.
@@ -546,7 +546,7 @@ function profileIdentityTest(logger as Test.Logger) as Boolean {
     return true;
 }
 
-(:test)
+(:antx :test)
 function productPageSerialTest(logger as Test.Logger) as Boolean {
     // Le second canal porte sa propre identite : sans le numero LEV dans cette
     // page, le .FIT nommerait le Bicycle Power deux fois et l'appareil LEV
@@ -564,7 +564,7 @@ function productPageSerialTest(logger as Test.Logger) as Boolean {
     return true;
 }
 
-(:test)
+(:antx :test)
 function bpInterleaveTest(logger as Test.Logger) as Boolean {
     // Table 7-3 / MD_0008: main page at least 1 in 9, common pages at least
     // 1 in 121 - a 121-frame cycle is the longest that stays compliant.
@@ -591,7 +591,7 @@ function bpInterleaveTest(logger as Test.Logger) as Boolean {
     return true;
 }
 
-(:test)
+(:antx :test)
 function identityPhaseFromOpenTest(logger as Test.Logger) as Boolean {
     // Found on hardware, not by a test (bench ride n° 3): off-by-one phase and
     // the identity pages arrive minutes late; a receiver fixes what it records
@@ -605,7 +605,7 @@ function identityPhaseFromOpenTest(logger as Test.Logger) as Boolean {
     return true;
 }
 
-(:test)
+(:antx :test)
 function levPatternTest(logger as Test.Logger) as Boolean {
     // LEV 4-period pattern (lev.txt:549-584): pages 1/2/3, the 4th period for
     // common pages; identity first, exactly like Bicycle Power. The probe never
@@ -641,7 +641,7 @@ function levPatternTest(logger as Test.Logger) as Boolean {
     return true;
 }
 
-(:test)
+(:antx :test)
 function channelClosedEventTest(logger as Test.Logger) as Boolean {
     // Without decoding 0x40 code 7 a channel closed by the radio stack stays
     // "OPEN" locally: mute emission, no retry ever. Frame measured on the bench
@@ -661,7 +661,7 @@ function channelClosedEventTest(logger as Test.Logger) as Boolean {
     return true;
 }
 
-(:test)
+(:antx :test)
 function retryDueTest(logger as Test.Logger) as Boolean {
     // The retry is driven by bridge beats, never at every one (a beat is a BLE
     // frame or a draw cycle past the pump guard - see pumpDueTest).
@@ -673,7 +673,7 @@ function retryDueTest(logger as Test.Logger) as Boolean {
     return true;
 }
 
-(:test)
+(:antx :test)
 function pumpDueTest(logger as Test.Logger) as Boolean {
     // Le second pompage (cycle de dessin) ne doit jamais doubler le débit du
     // premier ni tomber sous la période du canal : une seule garde, les deux
@@ -688,7 +688,7 @@ function pumpDueTest(logger as Test.Logger) as Boolean {
     return true;
 }
 
-(:test)
+(:antx :test)
 function hbDueTest(logger as Test.Logger) as Boolean {
     // Le battement de journalisation temporaire (monture d'instrumentation,
     // retiree apres la campagne) : une ligne toute les 10 s depuis la campagne
@@ -702,7 +702,7 @@ function hbDueTest(logger as Test.Logger) as Boolean {
     return true;
 }
 
-(:test)
+(:antx :test)
 function levAllowedTest(logger as Test.Logger) as Boolean {
     // La phase B de la campagne de reception coupe le second canal pour mesurer
     // notre propre empreinte sur le RF 57 (8 trames/s retombe a 4).  La regle

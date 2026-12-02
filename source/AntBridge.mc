@@ -34,16 +34,16 @@ import Toybox.Test;
 
 // Plafond de la participation au cumul d'énergie : au-delà, le pas de temps
 // n'est plus une intégration (démarrage, réveil), c'est un trou.
-const CUM_MAX_STEP_MS = 5000;
+(:antx) const CUM_MAX_STEP_MS = 5000;
 
 //! Banc H8 (docs/HANDOFF-ANT-BRIDGE.md §25) : période minimale de
 //! rafraîchissement de la puissance ÉMISE. Un vrai capteur BP tient une
 //! valeur stable et la rediffuse ; nous poussions chaque instantané du vélo
 //! à chaque trame BLE (11,6/s mesurés) — seul format qui reste suspect après
 //! H7. Entre deux rafraîchissements, c'est la dernière moyenne qui part.
-const EMIT_AVG_MS = 1000;
+(:antx) const EMIT_AVG_MS = 1000;
 
-class AntBridge {
+(:antx) class AntBridge {
     private var _model as EbikeData;
     private var _bp as AntChannel? = null;
     private var _lev as AntChannel? = null;
@@ -65,6 +65,13 @@ class AntBridge {
     private var _crankRem = 0 as Number;
     private var _heldW as Number? = null;
     private var _heldWSinceMs = 0 as Number;
+
+    //! Le pont est-il dans ce binaire ?  Les produits à 32 ko compilent la
+    //! variante vide (source/AntBridgeNo.mc) : le réglage, les créations du
+    //! pont et la ligne marque se rangent là-dessus.
+    public static function isSupported() as Boolean {
+        return true;
+    }
 
     public function initialize(model as EbikeData) {
         _model = model;
@@ -416,7 +423,7 @@ class AntBridge {
 //! de radio (le simulateur n'accorde jamais de canal).
 //! ---------------------------------------------------------------------------
 
-(:test)
+(:antx :test)
 function gateTest(logger as Test.Logger) as Boolean {
     // Donnees perimees = 0xFF/0 dans la trame, jamais fermeture de canal :
     // c'est la decision prise pour ne pas casser l'appairage du recepteur.
@@ -428,7 +435,7 @@ function gateTest(logger as Test.Logger) as Boolean {
     return true;
 }
 
-(:test)
+(:antx :test)
 function heldPowerTest(logger as Test.Logger) as Boolean {
     // Banc H8 (docs/HANDOFF-ANT-BRIDGE.md §25) : la puissance emise est TENUE,
     // rafraichie au plus tous les $.EMIT_AVG_MS - le format d'un vrai capteur.
@@ -449,7 +456,7 @@ function heldPowerTest(logger as Test.Logger) as Boolean {
     return true;
 }
 
-(:test)
+(:antx :test)
 function advanceCrankRevTest(logger as Test.Logger) as Boolean {
     // L'evenement compte le TOUR DE MANIVELLE, pas la page emise (Table 8-1).
     var r = $.AntBridge.advanceCrankRev(0, 60, 1000);
@@ -473,7 +480,7 @@ function advanceCrankRevTest(logger as Test.Logger) as Boolean {
     return true;
 }
 
-(:test)
+(:antx :test)
 function advanceCumWattRevTest(logger as Test.Logger) as Boolean {
     // Banc H19 (section 40) : cumul en watts-tour, le rapport
     // delta cumule / delta evenements doit rendre les watts exactement.
@@ -491,7 +498,7 @@ function advanceCumWattRevTest(logger as Test.Logger) as Boolean {
     return true;
 }
 
-(:test)
+(:antx :test)
 function hbLineCarriesEmittedValues(logger as Test.Logger) as Boolean {
     // La ligne d'etat du support : ce que le modele contient a cet instant, ce
     // que le pont a emis, les canaux tenus.  Elle a servi a juger la reception
@@ -511,7 +518,7 @@ function hbLineCarriesEmittedValues(logger as Test.Logger) as Boolean {
     return true;
 }
 
-(:test)
+(:antx :test)
 function advanceCumOddTest(logger as Test.Logger) as Boolean {
     // Revue du 2026-11-27, reportee au cumul watts-tour (loi §40) : en réel,
     // watts x milli-tours n'est presque jamais divisible par 60 000. Le &
@@ -523,7 +530,7 @@ function advanceCumOddTest(logger as Test.Logger) as Boolean {
     return true;
 }
 
-(:test)
+(:antx :test)
 function bridgeWithoutRadioTest(logger as Test.Logger) as Boolean {
     // Le simulateur n'accorde jamais de canal ANT (mesure). Le pont doit
     // survivre a start() comme a des centaines d'arragements BLE sans
@@ -541,7 +548,7 @@ function bridgeWithoutRadioTest(logger as Test.Logger) as Boolean {
     return true;
 }
 
-(:test)
+(:antx :test)
 function silentBikeStillPumpsTest(logger as Test.Logger) as Boolean {
     // La signature du reproche « capteurs introuvables tant que l'Edge ne
     // redémarre pas » (sortie n° 2, 10:36) : pomé par les seules trames BLE,
@@ -565,7 +572,7 @@ function silentBikeStillPumpsTest(logger as Test.Logger) as Boolean {
     return true;
 }
 
-(:test)
+(:antx :test)
 function resumeAfterIdleTest(logger as Test.Logger) as Boolean {
     // Écran éteint + vélo immobile ensemble : les deux sources se taisent. À la
     // trame BLE suivante tout doit reprendre seul, sans redémarrage - et aucun
