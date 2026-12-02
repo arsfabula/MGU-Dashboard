@@ -191,7 +191,14 @@ the Garmin Connect Mobile app-settings editor does not list a sideloaded app (me
 restored to false at the strip commit - section 19.3). No toggle needs touching: ride ~3 min
 with the bike unpowered - demo feeds the model, the draw pump (`onIdleBeat`) feeds the bridge,
 no BLE is involved.
-The device journal (`E:\GARMIN\Apps\LOGS\MGUDASH.TXT`) is never created by the runtime: the
+The device journal path **follows the installed `.PRG` file name**: in sideload that
+is ours (`MGUDASH.TXT`); after an install from the store the package is named by the
+store — measured 2026-12-02 evening: `E:\GARMIN\Apps\GC2H3536.PRG` and its
+journal `E:\GARMIN\Apps\LOGS\GC2H3536.txt` (docs/HANDOFF-ANT-BRIDGE.md §48).
+Look for the journal under the installed name, not under `MGUDASH`.
+
+The device journal (`E:\GARMIN\Apps\LOGS\MGUDASH.TXT`) is never created by the runtime
+in sideload: the
 SDK's Testing-and-Debugging page is explicit - "These log files are not automatically created,
 so they must be manually created on the device and named to match the name of the app's
 corresponding PRG file." After every sideload create it empty

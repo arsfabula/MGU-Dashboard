@@ -2772,3 +2772,59 @@ installation fraîche. Sur l'Edge/Epix déjà montés en sideload, le pont reste
 activé tant que le réglage téléphone ne le coupe pas — important pour les sorties
 « pont activé ET désactivé » de l'item 10 : couper explicitement dans GCM, sinon
 les deux sorties se ressembleraient.
+
+
+## 48. Après publication : l'installation store porte l'identité de l'app, et le téléphone atteint bien les réglages (2026-12-02, 18:38 et 19:27)
+
+Montage : installée **depuis le store** sur l'Edge Explore →
+`E:\GARMIN\Apps\GC2H3536.PRG`, 45 072 o (le paquet du store n'est pas le `.prg`
+que nous produisons, 168 108 o). **Le journal suit le nom du paquet installé** :
+`E:\GARMIN\Apps\LOGS\GC2H3536.txt`, et non `MGUDASH.TXT` qui est notre nom de
+sideload. Règle pratique pour les prochains relevés : chercher le journal sous le
+nom du `.PRG` posé par le store. (Le fichier était là sans qu'on l'ait créé ; la
+règle « les journaux ne sont pas créés automatiquement », citée du SDK, a été
+mesurée en sideload — à ne pas tenir pour acquise sur une install store.)
+
+Configuration du test, consignée telle quelle : Edge en **mode démo**, **pont
+ANT+ activé** ; Epix sur un profil eBike **sans** MGU Dashboard (témoin négatif).
+
+Journal (session de 356 s) : `APP s4 demo=true bridge=true`, canaux BP et LEV sur
+`dn=5101` ouverts, `sent` de 3 à 607 pages, valeurs du modèle démo
+(`w=129…215`, `cad=74…88`). Les deux `.fit` de la soirée, jugés par
+`tools/fit-fields-check.py` :
+
+* **`developer_data_id` avec un `application_id` réel**
+  (`78,24,77,153,1,252,77,9,187,68,124,249,17,149,221,19`,
+  `application_version` 12) — plus les zéros du sideload. Le point que §46 laissait
+  non élucidé s'éclaire dans l'autre sens : le fichier du 26/11 qui portait ce même
+  `application_id` (version 11) venait déjà d'une installation à identité.
+* **11 définitions sur 11**, avec valeurs partout où le mode démo en produit :
+  `Cyclist Power` 111…251 W, `Cadence` 73…90, `Assistance` 1…4, `Battery` 83…84 %,
+  `Range` 72…78 km, et session/lap `Avg Power` 181 / `Avg Cadence` 81 /
+  `Min Battery` 83.
+* **`Motor Power` à zéro : voulu, pas un défaut de la chaîne FIT.**
+  `source/DemoManager.mc:92` pose `model.motorPowerW = 0` — reliquat du banc H7
+  (§24) qui reproduisait l'état réel du FD6D (moteur à 0), avec la note « au
+  dépouillement : rétablir assistance et moteur simulés » jamais appliquée. Une
+  sortie en démo ne peut donc pas prouver la valeur de ce champ : il faudra une
+  sortie vélo réel.
+
+**Réglages depuis le téléphone : confirmés.** Le partenaire a basculé démo et pont
+depuis Garmin Connect, et le journal porte `demo=true bridge=true`. La voie
+`settings.xml`/properties fonctionne pour une app publiée. Ça précise D5 : ce qui
+est absent sur l'Edge, c'est le **menu d'options du champ de données sur la montre**
+— pas le réglage lui-même, atteignable par le téléphone. Un défaut OFF (§47) est
+donc bien atteignable.
+
+Reste à mesurer pour l'item 10 :
+
+1. la **copie synchronisée** de ces activités côté Connect — c'est elle qui était
+   vide avant publication (§46), et c'est la seule partie de P4 encore non prouvée ;
+2. une sortie **vélo réel** : valeurs non synthétiques, et le champ `Motor Power` ;
+3. l'**Epix avec le champ installé**, pont activé et désactivé. La sortie du 2/12
+   soir sur l'Epix est un témoin négatif utile (profil eBike sans MGU : aucune
+   contribution attendue), pas une preuve.
+
+Question ouverte, posée au partenaire, non décidée : le mode démo affiche Motor à 0
+et une assistance en mode (1…4) sans pourcentage (`assistPercent` null) — héritage
+du banc H7. Est-ce l'image qu'on veut donner d'un mode démo vendu ? Candidat 0.1.1.
