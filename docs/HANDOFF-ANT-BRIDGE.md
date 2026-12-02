@@ -2828,3 +2828,67 @@ Reste à mesurer pour l'item 10 :
 Question ouverte, posée au partenaire, non décidée : le mode démo affiche Motor à 0
 et une assistance en mode (1…4) sans pourcentage (`assistPercent` null) — héritage
 du banc H7. Est-ce l'image qu'on veut donner d'un mode démo vendu ? Candidat 0.1.1.
+
+
+## 49. Les copies Garmin Connect de la sortie du 2/12 soir : P4 obtenu, et le pont reçu par un autre appareil (2026-12-02, mesuré)
+
+Les deux copies `_ACTIVITY.fit` téléchargées de Connect sont dans le sandbox. Leur
+identification est faite sur `file_id.serial_number` et `session.sub_sport` — l'ordre
+de la demande était inversé par rapport au contenu :
+
+* `25271050192_ACTIVITY.fit` — serial 3341517819, `sub_sport: mountain`, 18:27:07 :
+  **l'Edge**, le champ installé depuis le store (même session que
+  `E:\GARMIN\Activities\2026-12-02-19-27-07.fit`).
+* `25271040294_ACTIVITY.fit` — serial 3471544025, `sub_sport: e_bike_mountain`,
+  18:27:01 : **l'Epix**, profil eBike, sans MGU Dashboard.
+
+### P4, côté Connect : obtenu
+
+`tools/fit-fields-check.py` sur la copie de l'Edge : **11 définitions sur 11**,
+`application_id` réel, `application_version` 12, et les valeurs — `Cyclist Power`
+248 records 111…251 W, `Cadence` 73…90, `Assistance` 1…4, `Battery` 83…84 %,
+`Range` 72…78 km, session/lap `Avg Power` 181, `Avg Cadence` 81, `Min Battery` 83.
+Contre-épreuve du même chemin avant publication : la copie du 2/12 17:38
+(`25269620602_ACTIVITY.fit`) portait 0 définition, 0 valeur. Seul écart restant :
+`Motor Power` à zéro, posé ainsi par le mode démo (`DemoManager.mc:92`) — et le
+partenaire confirme que **l'écran affichait 0 aussi** : cohérent, pas une divergence
+écran/`.fit`. À corriger plus tard, non urgent.
+
+La chaîne FitContributor est donc prouvée de bout en bout — appareil, fichier local,
+copie Connect — avec l'identité de l'app portée. C'était la dernière partie non
+prouvée de P4 : elle est fermée.
+
+### Le pont, reçu et enregistré par un autre appareil : obtenu
+
+La copie de l'Epix ne porte aucune définition (attendu : le champ n'y est pas
+installé), mais ses `device_info` portent **nos deux canaux ANT+** :
+
+* device_index 4, `antplus_device_type: bike_power`, `serial_number: 5101` ;
+* device_index 5, `antplus_device_type: light_electric_vehicle`, `serial_number: 5101`.
+
+Et ses 251 records portent `power` et `cadence`, session `avg_power` 180 /
+`max_power` 247 / `avg_cadence` 81 / `max_cadence` 90 — les mêmes nombres que ce
+que l'Edge a émis et que son propre `.fit` déclare (`Avg Power` 181, `Cadence`
+73…90). Le numéro 5101 est celui que publie notre page 0x51
+(`AntPages.productPage` : le série est le numéro d'appareil) : l'Epix a donc **nommé
+nos appareils** et enregistré leurs valeurs dans ses champs standards.
+
+C'est la réponse définitive à la phase E (« nos watts ne sont pas dans
+l'enregistrement », §14) : ils y sont chez le récepteur, en champ natif — le profil
+eBike de l'Epix a pris nos pages pour la puissance et la cadence du vélo.
+
+### Le nom du journal est décidé par Garmin, appareil par appareil
+
+Précision du partenaire : pour une app installée depuis le store, **Garmin donne à
+l'app un nom de fichier unique, différent sur chaque appareil**, et c'est Garmin qui
+le gère ; le journal doit être créé **avec ce nom-là** (celui du `.PRG` posé sur cet
+appareil). Sur l'Explore du 2/12 : `GC2H3536.PRG` → journal `LOGS\GC2H3536.txt` ;
+l'Epix aura un autre nom. La règle du SDK (« les fichiers de journal ne sont pas
+créés automatiquement ») reste vraie — seul le nom change. §48 laissait entendre que
+le fichier était apparu seul : c'est ici qu'il faut le lire.
+
+### Ce qui reste ouvert
+
+Une sortie **vélo réel** (valeurs non synthétiques, et `Motor Power`), et l'Epix
+**avec** le champ installé — la sortie de l'Epix du 2/12 est un témoin négatif
+côté définitions, mais une preuve côté réception ANT+.
