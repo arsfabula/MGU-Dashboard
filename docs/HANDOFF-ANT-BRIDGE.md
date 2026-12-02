@@ -2892,3 +2892,78 @@ le fichier était apparu seul : c'est ici qu'il faut le lire.
 Une sortie **vélo réel** (valeurs non synthétiques, et `Motor Power`), et l'Epix
 **avec** le champ installé — la sortie de l'Epix du 2/12 est un témoin négatif
 côté définitions, mais une preuve côté réception ANT+.
+
+
+## 50. Test inverse : l'Epix émet, l'Edge reçoit — et l'Edge e-bike ne peut pas appairer le canal puissance (2026-12-02, 20:01)
+
+Configuration déclarée par le partenaire : **Epix** profil vélo électrique, MGU Dashboard
+installé, **mode démo**, **pont activé** ; **Edge** sans MGU Dashboard, un capteur LEV
+appairé, pas de capteur puissance — limitation intentionnelle de Garmin sur ce produit.
+Les deux fichiers jugés sont dans le sandbox. Identification par
+`file_id.serial_number` : `25271439096_ACTIVITY.fit` = **l'Epix** (serial 3471544025),
+`25271447842_ACTIVITY.fit` = **l'Edge** (serial 3341517819, même fichier que
+`E:\GARMIN\Activities\2026-12-02-20-01-45.fit`). Les deux sessions portent le même
+`time_created` à 2 s près (19:01:41 et 19:01:45, horloge des appareils) : c'est la même
+sortie, mesurée des deux côtés.
+
+### L'Epix avec le champ installé : P4 obtenu aussi sur ce modèle
+
+11 définitions sur 11, `application_id` réel, `application_version` 12, 149 records avec
+valeurs : `Cyclist Power` 120…249 W, `Cadence` 73…90, `Assistance` 1…4, `Battery`
+79…80 %, `Range` 68…75 km ; session et lap `Avg Power` 180 / `Avg Cadence` 82 /
+`Min Battery` 79. `Motor Power` à zéro, comme attendu en démo (§48). L'item « l'Epix
+avec le champ » est donc fermé ; seul le vélo réel reste ouvert.
+
+L'Epix, lui, n'enregistre **aucun** `power`/`cadence` natif : il n'a pas de capteur
+puissance appairé, et son profil ne prend pas le nôtre — ses seules puissances sont nos
+champs développeur. C'est le miroir exact du test précédent, où l'Epix récepteur
+enregistrait du natif sans nos champs.
+
+### L'Edge reçoit le LEV émis par l'Epix
+
+Le fichier de l'Edge ne porte aucune définition (attendu : pas de champ sur ses écrans)
+mais son `device_info` déclare un appareil **`antplus_device_type: light_electric_vehicle`,
+`serial_number: 5101`** — notre numéro d'appareil — et ses 18 records portent deux champs
+que fitparse ne nomme pas, **117 et 118**, à `69…74` et `79…80`. La démo de l'Epix
+émettait pendant la même fenêtre `Range` 68…75 km et `Battery` 79…80 %.
+
+Ce qui est établi et ce qui ne l'est pas :
+
+* **Établi** : l'Edge a appairé un appareil ANT+ de type LEV portant le numéro **5101**,
+  que seule notre app émet (page 0x51, `AntPages.productPage`), et il a enregistré les
+  deux valeurs de ce signal dans ses propres champs de record. Le pont est donc reçu et
+  exploité par un appareil qui n'exécute pas notre code.
+* **Établi aussi** : ce signal ne vient pas de l'Edge lui-même. Son journal ne montre
+  aucune ligne `HB` pendant la sortie (la dernière initialisation date de 19:59, avant le
+  départ), et un émetteur ne reçoit pas sa propre émission.
+* **Détail corroborant, pas la preuve** : les valeurs 69…74 et 79…80 correspondent à celles
+  que la démo de l'Epix émettait minute par minute. Comme ces valeurs sont synthétiques et
+  tournent toujours autour des mêmes ordres de grandeur, elles confirment sans l'établir.
+
+Deux choses à retenir, mesurées :
+
+* **Sur le profil e-bike d'un Edge, le canal `bike_power` ne peut pas être appairé**
+  (confirmé par le partenaire : limitation Garmin assumée sur ce produit). L'Edge n'a
+  donc enregistré **ni puissance ni cadence** — `avg_power` et `avg_cadence` absents de sa
+  session — alors même que notre canal BP était ouvert du côté de l'Epix. Le LEV, lui,
+  est accepté et ses données (batterie, autonomie) entrent dans les champs standards de
+  l'Edge. Autrement dit : **l'utilité du pont dépend du profil du récepteur**, pas de son
+  modèle — sur un Edge en profil e-bike, le pont ne peut apporter que le LEV.
+* Un récepteur qui n'a pas le champ reste **témoin négatif côté définitions** et **preuve
+  côté réception ANT+** : les deux rôles sont complémentaires, les deux tests sont à refaire
+  tels quels après un changement de `AntPages`/`AntBridge`.
+
+### Observation annexe, non expliquée et sans effet mesuré
+
+L'émetteur (l'Epix) déclare dans son propre `.fit` un `device_info`
+`antplus_device_type: bike_power` **sans `serial_number` ni `product`** — ce que
+déclare un émetteur qui s'écoute lui-même, probablement. À comparer avec le fichier du
+test précédent, où l'Epix récepteur déclarait le même type avec `serial_number: 5101` et
+`product: 21553`. Rien n'en dépend ici ; à savoir avant d'interpréter un `device_info`
+comme preuve d'émission : **le `serial_number` est ce qui attribue le signal**, pas le type.
+
+Le journal de l'Edge portait aussi une brève initialisation (`APP s4 demo=true
+bridge=true`, un seul `HB t=32`, `sent=3`) juste avant cette sortie, sans que le champ
+soit aux écrans de l'activité enregistrée — et le `.fit` de cette activité ne porte
+aucune définition. Cohérent avec §46 : un datafield ne contribue que s'il est dans les
+écrans de l'activité ; son appariement ANT+ peut, lui, avoir eu lieu avant.
