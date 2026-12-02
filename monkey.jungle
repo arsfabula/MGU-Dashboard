@@ -1,34 +1,10 @@
 project.manifest = manifest.xml
 
 # >>> memory-gate
-# genere le 2026-12-02 par tools/memory-gate.py — SDK connectiq-sdk-win-9.3.0-2026-10-20-95888f262, audit gate-bridge25.csv
+# genere le 2026-12-02 par tools/memory-gate.py — SDK connectiq-sdk-win-9.3.0-2026-10-20-95888f262, audit gate44-serial.csv
 # Les produits ci-dessous sont MESURES trop grands pour leur limite memoire du type
 # d'app « datafield » (memory-audit.py) : le bloc ANT+ (:antx) est exclu de leur
 # compilation, la variante vide (source/AntBridgeNo.mc, :noantx) est exclue ailleurs.
-# a surveiller : limite <= 32768 octets mais passe aujourd'hui, ils gardent leur pont
-#   instinct3solar45mm=25408 instincte40mm=25408 instincte45mm=25408
 # attention, sans table dans ce SDK : edge1060
 base.excludeAnnotations = noantx
-d2air.excludeAnnotations = antx
-enduro.excludeAnnotations = antx
-fenix6.excludeAnnotations = antx
-fenix6s.excludeAnnotations = antx
-fenixchronos.excludeAnnotations = antx
-fr245.excludeAnnotations = antx
-fr55.excludeAnnotations = antx
-instinct2.excludeAnnotations = antx
-instinct2s.excludeAnnotations = antx
-instinct2x.excludeAnnotations = antx
-instinctcrossover.excludeAnnotations = antx
-legacyherocaptainmarvel.excludeAnnotations = antx
-legacyherofirstavenger.excludeAnnotations = antx
-legacysagadarthvader.excludeAnnotations = antx
-legacysagarey.excludeAnnotations = antx
-venud.excludeAnnotations = antx
-venusq.excludeAnnotations = antx
-venusqm.excludeAnnotations = antx
-vivoactive3m.excludeAnnotations = antx
-vivoactive3mlte.excludeAnnotations = antx
-vivoactive4.excludeAnnotations = antx
-vivoactive4s.excludeAnnotations = antx
 # <<< memory-gate
