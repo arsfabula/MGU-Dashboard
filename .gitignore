@@ -29,3 +29,8 @@ Thumbs.db
 
 # Jungle temporaire de l'audit « avec pont » (tools/memory-audit.py --bridge)
 monkey.audit.jungle
+
+# Manifeste + jungle jetables du contrôle des deux variantes
+# (tools/ant-variant-compile-check.py) — jamais commités
+manifest.noantx-check.xml
+monkey.noantx-check.jungle

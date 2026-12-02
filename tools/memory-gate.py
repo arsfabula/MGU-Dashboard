@@ -1,4 +1,4 @@
-"""Génère le bloc d'exclusions ANT+ du monkey.jungle.
+"""Génère le bloc d'exclusions ANT+ du monkey.jungle, et vérifie le manifeste.
 
 Deux données, pas d'opinion :
 
@@ -14,6 +14,16 @@ Deux données, pas d'opinion :
     python tools/memory-audit.py --bridge --out %TEMP%\\gate.csv   # la taille AVEC pont
     python tools/memory-gate.py --audit %TEMP%\\gate.csv --write
     python tools/memory-gate.py --audit %TEMP%\\gate.csv --check
+
+Le check est rouge si un produit à limite datafield <= 32 768 o est au manifeste :
+mesure §44, sur ces produits le VM consomme deja ~11 771 o de la reserve avant la
+premiere allocation de l'app (sonde de 20 997 o = OOM au premier println), et nos
+sources sans pont en font 26 049 — « Failed loading application », sans jamais
+atteindre initialize(). Un tel produit ne peut pas heberger CE champ : il doit
+sortir du manifeste, aucune exclusion de compilation n'y change rien.
+Le check signale aussi, à partir de l'audit, les produits ou la marge entre la
+limite et la taille mesuree passerait sous VM_HEADROOM (12 288 o, le 11 771 o
+mesure plus la marge) : la taille de compilation n'est pas le budget d'execution.
 
 À rejouer après tout changement de SDK, de source ou de liste de produits
 (docs/BUILD.md). Un produit à petite limite qui passe aujourd'hui est rappelé en
@@ -34,6 +44,11 @@ MARK_END = '# <<< memory-gate'
 DEVICES_IN_JAR = 'com/garmin/monkeybrains/devices/devices.xml'
 IQ = '{http://www.garmin.com/xml/connectiq}'
 SMALL_LIMIT = 32768
+# Le VM d'un produit à 32 768 o consommmait deja 11 771 o de la reserve avant la
+# premiere allocation d'app (mesure §44 : sonde de 20 997 o de code+data, OOM au
+# premier println). 12 288 = ce chiffre avec une marge de 512 o : en dessous, un
+# produit compile mais ne s'executera pas.
+VM_HEADROOM = 12288
 
 
 def default_sdk():
@@ -82,7 +97,10 @@ def measured(audit_path):
 
 def build_block(sdk_dir, products, limits, over, failed, sizes, today, audit_path):
     """Le bloc à écrire, et le compte rendu de ce qu'il dit."""
-    tight = [p for p in products if limits.get(p, 1 << 30) <= SMALL_LIMIT and p not in over]
+    small = [p for p in products if limits.get(p, 1 << 30) <= SMALL_LIMIT]
+    thin = [p for p in products
+            if p not in small and p in limits and p in sizes
+            and limits[p] - sizes[p] < VM_HEADROOM]
     unknown = [p for p in products if p not in limits]
     lines = [
         MARK_BEGIN,
@@ -92,9 +110,14 @@ def build_block(sdk_dir, products, limits, over, failed, sizes, today, audit_pat
         "# d'app « datafield » (memory-audit.py) : le bloc ANT+ (:antx) est exclu de leur",
         '# compilation, la variante vide (source/AntBridgeNo.mc, :noantx) est exclue ailleurs.',
     ]
-    if tight:
-        lines.append("# a surveiller : limite <= %d octets mais passe aujourd'hui, ils gardent leur pont" % SMALL_LIMIT)
-        lines.append('#   %s' % ' '.join('%s=%d' % (p, sizes[p]) for p in tight if p in sizes))
+    if small:
+        lines.append("# ALERTE, limite datafield <= %d octets au manifeste — le champ ne peut pas" % SMALL_LIMIT)
+        lines.append('# s\'y executer (§44), ces produits doivent sortir du manifeste :')
+        lines.append('#   %s' % ' '.join('%s=%d' % (p, sizes.get(p, -1)) for p in small))
+    if thin:
+        lines.append("# ALERTE, marge sous la limite inferieure a %d octetes (reserve du VM," % VM_HEADROOM)
+        lines.append('# mesuree 11 771 o) : la place manque pour vivre, pas pour compiler :')
+        lines.append('#   %s' % ' '.join('%s=%d/%d' % (p, sizes[p], limits[p]) for p in thin))
     if unknown:
         lines.append('# attention, sans table dans ce SDK : %s' % ' '.join(unknown))
     if failed:
@@ -103,7 +126,8 @@ def build_block(sdk_dir, products, limits, over, failed, sizes, today, audit_pat
     for p in over:
         lines.append('%s.excludeAnnotations = antx' % p)
     lines.append(MARK_END)
-    stats = {'exclus': len(over), 'a_surveiller': len(tight), 'sans_table': len(unknown), 'echecs': len(failed)}
+    stats = {'exclus': len(over), 'petite_limite': len(small), 'marge_mince': len(thin),
+             'sans_table': len(unknown), 'echecs': len(failed)}
     return '\n'.join(lines), stats
 
 
@@ -135,10 +159,21 @@ def main():
 
     products = manifest_products(args.manifest)
     over, failed, sizes = measured(args.audit)
-    want, stats = build_block(args.sdk, products, datafield_limits(args.sdk), over, failed, sizes,
+    limits = datafield_limits(args.sdk)
+    want, stats = build_block(args.sdk, products, limits, over, failed, sizes,
                               args.today, args.audit)
     text = io.open(args.jungle, encoding='utf-8', newline='').read()
     have = current_block(text)
+
+    # Le manifeste d'abord : un produit a petite limite n'est pas un probleme de
+    # compilation qu'on exclurait, c'est un produit qui ne peut pas heberger le
+    # champ (§44). Le bloc ne peut rien pour lui.
+    blocking = []
+    if stats['petite_limite']:
+        blocking.append('manifeste — des produits a limite datafield <= %d o, le champ ne peut pas '
+                        's\'y executer (§44)' % SMALL_LIMIT)
+    if stats['marge_mince']:
+        blocking.append('marge sous la reserve du VM (< %d o) pour des produits mesures' % VM_HEADROOM)
 
     if args.check:
         if have is None:
@@ -152,14 +187,19 @@ def main():
                     print('  attendu: %s' % b)
                     break
             return 1
-        print('OK — %(exclus)d produits exclus, %(a_surveiller)d a surveiller, %(echecs)d echecs, '
-              '%(sans_table)d sans table' % stats)
+        if blocking:
+            for reason in blocking:
+                print('ROUGE — %s' % reason)
+            return 1
+        print('OK — %(exclus)d produits exclus, %(petite_limite)d a petite limite, '
+              '%(marge_mince)d a marge mince, %(echecs)d echecs, %(sans_table)d sans table' % stats)
         return 0
 
     body = text.replace(have, want) if have else text.rstrip('\r\n') + '\n\n' + want + '\n'
     io.open(args.jungle, 'w', encoding='utf-8', newline='').write(body)
-    print('écrit — %(exclus)d produits exclus, %(a_surveiller)d a surveiller' % stats)
-    return 0
+    print('écrit — %(exclus)d produits exclus, %(petite_limite)d a petite limite, '
+          '%(marge_mince)d a marge mince' % stats)
+    return 1 if blocking else 0
 
 
 if __name__ == '__main__':

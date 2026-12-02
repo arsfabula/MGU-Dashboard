@@ -2333,7 +2333,10 @@ du profil 47) est éteint par l'encodage : événement par tour + cumul watts-to
 opinion : un champ de données doit tenir dans la mémoire réservée au type d'app
 `datafield` de chaque produit déclaré par `manifest.xml`. Cette réserve vient de la table
 du SDK (`com/garmin/monkeybrains/devices/devices.xml` dans `monkeybrains.jar`) : 48
-produits sont à 32 768 o ou moins, le reste monte jusqu'à 1 Mo (Edge). L'audit des 139
+produits sont à 32 768 o ou moins, le reste va de 65 536 o à 262 144 o — le « 1 Mo »
+noté ici d'abord pour l'Edge était la limite du type *widget*, pas *datafield* (corrigé
+au §44, mesure de la table ; les chiffres mesurés de cette section viennent des erreurs du
+compilateur et ne changent pas). L'audit des 139
 produits du manifest (`tools/memory-audit.py`, ~15 min, 139 compilations) a rendu le
 constat exact sur `702b1f2` : **22 produits dépassent, 117 passent**. Les 22 : d2air,
 enduro, fenix6, fenix6s, fenixchronos, fr245, fr55, instinct2, instinct2s, instinct2x,
@@ -2410,7 +2413,7 @@ dans le binaire exclu, et présence attendue dans un binaire à pont.
 | produit | avant (`702b1f2`) | après | limite |
 |---|---|---|---|
 | enduro (exclu) | 34 867 | **26 049** | 32 768 → marge 6 719 |
-| edgeexplore (avec pont) | 34 874 | 35 037 | 1 048 576 |
+| edgeexplore (avec pont) | 34 874 | 35 037 | 131 072 (la valeur « 1 048 576 » notée ici d'abord est la limite widget, corrigée au §44) |
 
 Les 163 o de plus sur le binaire à pont sont les gardes `isSupported()` et le constructeur
 de la ligne `APP` : à payer une fois pour que le réglage et la marque disent la vérité sur
@@ -2427,7 +2430,7 @@ Deux campagnes de compilation, chacune dans son rôle :
 
 * **config publiée** — `python tools/memory-audit.py --out gate.csv` : 139 produits,
   **0 dépassement, 0 échec**. Le plus gros binaire publié est à 35 037 o (`descentmk1`,
-  `edgeexplore`, `gpsmap66` — limite Edge 1 Mo), les produits exclus à 26 049 o
+  `edgeexplore`, `gpsmap66` — limite datafield 131 072 o), les produits exclus à 26 049 o
   (marge 6 719 sur 32 768).
 * **contre-factuel** — `--bridge --only <les 22>` : **les 22 passent tous à
   35 030 o** (35 037 pour `fenixchronos` et `vivoactive3mlte`) contre 32 768 : la liste
@@ -2461,3 +2464,122 @@ Après tout changement de SDK, de source qui bouge la taille, ou de liste de pro
 `python tools/memory-audit.py --out %TEMP%\gate.csv` puis
 `python tools/memory-gate.py --audit %TEMP%\gate.csv --write` / `--check` (docs/BUILD.md).
 Ne jamais éditer le bloc à la main.
+
+
+## 44. Budget d'exécution jugé : 25 produits à 32 768 o sortent du manifeste — « ça compile » ne veut pas dire « ça s'exécute » (2026-12-02)
+
+### Le symptôme, et pourquoi il n'était pas atteignable par la gate §43
+
+Le partenaire installe le champ (variante sans pont, `bin/ebikedf.prg` — vérifié par le
+debug.xml : `AntBridgeNo` seulement) dans le simulateur 9.3.0 : sur **Enduro** et
+**instinct2**, `System Error / Failed loading application / Encountered app crash`, sans
+qu'aucune ligne de sortie soit produite. Sur **edge1050** et **epix2pro51mm**, le champ
+démarre et affiche la page Recherche. La gate §43 comparait `code+data` à la limite du
+type d'app : enduro passait (26 049 < 32 768, marge 6 719). Ce que la gate ne mesurait
+pas : la réserve du type d'app est aussi **le budget de tas de l'exécution**, et le VM en
+prend une part fixe avant la première ligne de l'app.
+
+### Les sondes (projets jetables sous `%TEMP%\opencode`, aucun dans le dépôt)
+
+1. Sonde `WatchUi.DataField` nue comme entrée du manifest → `Unexpected Type Error`,
+   pile vide : erreur de **structure**, pas de mémoire. Le projet, lui, entre par
+   `Application.AppBase` dont `getInitialView()` rend le champ — la sonde a été refaite
+   sur cette forme (918 o de code+data).
+2. Cette sonde **démarre sur enduro** : ces produits savent héberger ce gabarit de champ ;
+   `minSdkVersion 3.1.0` est satisfait (le simulateur Enduro est en API 3.4.2) ;
+   `app_storage_capacity` n'est pas le facteur commun — enduro a 262 144 o de stockage et
+   plante quand même, et 14 des 22 produits exclus pouvaient stocker le `.prg`.
+3. Build de diagnostic à `a4e5400` + six `println` de position (worktree
+   `%TEMP%\opencode\diag`) : `DIAG 1 appbase.initialize` n'est **jamais atteint**. La mort
+   est au chargement du module, avant toute exécution de notre code — ni le modèle, ni le
+   BLE, ni le FIT ne sont en cause.
+4. Sonde de la même forme + chaîne globale dans Data : à **20 997 o** de code+data elle
+   se charge, et fait `Out Of Memory Error` sur le premier `System.println` — une
+   concaténation de 14 octets. Donc sur ces produits le VM consommait déjà
+   `32 768 − 20 997 = 11 771 o` avant la première allocation de l'app.
+
+### L'arithmétique qui tranche
+
+`tas disponible = limite − ~11 800 o (VM) − (code+data de l'app)`. Notre champ sans pont
+est à 26 049 o : le tas est **négatif** — ce n'est pas « trop juste », c'est au-dessous
+de zéro, ce que le refus de chargement montrait. Étude demandée par le partenaire,
+retrait du banc demo par annotations (worktree `%TEMP%\opencode\nodb`) : le format du
+jungle n'accepte **pas de liste** sur une ligne `excludeAnnotations` (ni virgule, ni
+espace — un seul jeton) ; le jeu de produits étant identique à celui d'`antx`, la mesure
+a réutilisé ce jeton : **−1 114 o → 24 935 o**, toujours hors d'atteinte. Les langues
+(deu/fre/ita) coûtent 0 o en mémoire vive — mesuré en anglais seul : −1 792 o de `.prg`
+seulement. Pour laisser un tas viable (~12 ko) à un champ de cette forme il faudrait un
+code+data ≲ 18 000 o en gardant BLE et FIT : rien de tel n'existe dans ces sources.
+
+Et les trois « à surveiller » du §43 (`instinct3solar45mm`, `instincte40mm`,
+`instincte45mm`, 25 408 o avec pont) : `32 768 − 25 408 = 7 360 < 11 771` — même sort,
+sans besoin de les tester. Les 8 produits à `app_storage_capacity` 131 072 o (fenixchronos,
+fr245, fr55, instinct2, instinct2s, instinct2x, instinctcrossover, venusq) échouent en
+outre au stockage : leur `.prg` fait ~147 600 o, et une sonde de 918 o de code pèse déjà
+~92 400 o de `.prg` (le socle est par produit).
+
+Correction d'une erreur du §43 : le « 1 Mo (Edge) » cité comme plafond datafield est la
+limite du type **widget** ; les plafonds datafield de la table vont de 16 384 à
+262 144 o (epix2pro51mm), l'edgeexplore et l'edge1050 sont à **131 072 o**. Les chiffres
+mesurés du §43 viennent des erreurs du compilateur, ils restent exacts.
+
+### Décision du partenaire, et ce qui change
+
+Les produits dont la limite `datafield` est 32 768 o **sortent du manifest** : les 22
+exclus du §43 + les 3 susnommés = **25 retraits, 114 produits publiés**. Un champ qui
+refuse de se charger chez l'utilisateur est un avis négatif sur le store ; le publier
+était mentir. La machine noantx du §43 (annotations, stub, `base` du jungle) est **gardée
+comme assurance** : aucun coût à l'exécution, et si un produit à 32 768 o revenait au
+manifest un jour, le mécanisme est là et prouvé. Le prototype « demo retirée » n'est pas
+implémenté : −1 114 o qui ne sauvent personne.
+
+### La gate est tenue des deux côtés, plus un seul
+
+`tools/memory-gate.py` devient **rouge** si un produit à limite `datafield` ≤ 32 768 o
+est au manifest (aucune exclusion de compilation n'y peut rien, cf. l'arithmétique
+ci-dessus), et signale les produits mesurés dont la marge sous la limite passerait sous
+`VM_HEADROOM = 12 288 o` (le 11 771 o mesuré, plus marge). `tools/memory-audit.py` :
+docstring corrigé (plafonds réels, et « le chiffre `Total:` est la gate de compilation,
+pas le budget d'exécution »). Le retrait lui-même est fait par `tools/remove-small-products.py`
+(liste exacte + comptes d'assertion, sort rouge si le manifest ne correspond pas).
+
+### Preuve de publication (arbre après retrait)
+
+* **audit séquentiel des 114 produits** (`gate44-serial.csv`) : **0 dépassement,
+  0 échec**, tailles mesurées 25 397 o…35 037 o — tous les produits publiés sont
+  à 65 536 o (un seul : fr645m), 131 072 o (61) ou 262 144 o (51), plus
+  `edge1060` sans table (alias de famille du `default.jungle`). La marge la plus
+  mince est `32 768` absente : le plus petit budget publié est 65 536 o contre
+  35 037 o, soit ~30 ko d'air — la clause `VM_HEADROOM` est satisfaite partout.
+* Un audit **parallèle** (4 processus) avait rendu les mêmes 114 tailles mais avec
+  des rejets fantômes (`fenix9prosolar47mm`, `Undefined symbol :onBleFrame`) dus
+  au partage de `bin/gen` : seul il passe. Comparé, identique octet pour octet de
+  taille ; la preuve de record reste la course séquentielle, les morceaux se lancent
+  l'un après l'autre.
+* **bloc du jungle régénéré** à partir de cet audit : plus aucune ligne
+  `.excludeAnnotations`, seul `base.excludeAnnotations = noantx` subsiste ;
+  `memory-gate.py --check` = OK (0 exclus, 0 petite limite, 0 marge mince,
+  0 échec, 1 sans table).
+* **binaire publié inchangé** : rebuild `edgeexplore` après le retrait =
+  `md5 7BAC88A106922D063E75A84E53675616`, 167 916 o, 35 037 o code+data —
+  identique octet pour octet au `.prg` monté sur l'Explore. Retirer d'autres
+  produits du manifest ne change pas CE binaire.
+* **les deux variantes compilent toujours**, et il a fallu le prouver autrement :
+  depuis le retrait, `monkeyc -d enduro` est refusé (« Target device id 'enduro'
+  is not enabled in the application manifest file ») — la variante sans pont
+  n'était plus compilée par rien. `tools/ant-variant-compile-check.py` écrit un
+  manifest + un jungle jetables (ignores) qui remettent `enduro` et `fr55` le
+  temps du contrôle : avec pont OK (196 988 o de `.iq` de tests), sans pont OK
+  (152 012 o). C'est ça, garder une assurance : pas du code qui dort, du code
+  qu'une commande continue de compiler et de tester.
+
+### Rejouer
+
+Après ce retrait, ou tout changement de SDK/source/liste : `python tools/memory-audit.py
+--out %TEMP%\gate.csv` (114 produits attendus, morceaux **séquentiels** — pas de
+compilations parallèles, elles partagent `bin/gen`) puis `memory-gate.py --audit …
+--write` / `--check` — le check est rouge tant qu'un produit à 32 768 o est au
+manifest. Et parce qu'aucun produit publié n'exclut plus `antx`, la variante sans
+pont ne se compile plus d'elle-même : `python tools/ant-variant-compile-check.py`
+la compile et la teste (avec et sans pont), c'est le contrôle à rejouer pour
+l'assurance.

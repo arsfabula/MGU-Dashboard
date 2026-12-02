@@ -2,10 +2,15 @@
 
 C'est la preuve de publication : un champ de données doit tenir dans la mémoire
 réservée au type d'app « datafield » de chaque montre, et cette réserve va de
-32 768 o (enduro, fr55, venus…) à 1 Mo (Edge). Le chiffre comparé est la ligne
-`Total:` de `--build-stats`, le même que le compilateur affiche dans son erreur
-« PRG generated exceeds the memory limit of app type 'datafield' … : N bytes
-used out of M available ».
+32 768 o (enduro, fr55, venus…) à 262 144 o (epix2pro51mm) — le « 1 Mo » que
+portent certaines tables du SDK est la limite du type widget, pas datafield.
+Le chiffre comparé est la ligne `Total:` de `--build-stats`, le même que le
+compilateur affiche dans son erreur « PRG generated exceeds the memory limit of
+app type 'datafield' … : N bytes used out of M available ».
+
+Attention, ce chiffre est la gate de COMPILATION, pas le budget d'exécution : la
+réserve doit aussi loger le VM et le tas de l'app (§44, mesuré ~11,8 ko sur un
+produit à 32 768 o). `tools/memory-gate.py` applique ce second seuil.
 
     python tools/memory-audit.py --out %TEMP%\\gate.csv
 
@@ -68,7 +73,7 @@ def main():
     ap.add_argument('--key', default='developer_key.der')
     ap.add_argument('--out', required=True)
     ap.add_argument('--only', help='n auditer que ces produits (séparés par des virgules)')
-    ap.add_argument('--chunk', help='ne traiter qu un dixieme de la liste triée, « k/n » — '
+    ap.add_argument('--chunk', help='ne traiter qu une part de la liste triee, « k/n » — '
                                     'utile ici : une commande de fond est arrêtée avant la fin '
                                     'd un audit complet, un morceau de ~3 min passe')
     ap.add_argument('--append', action='store_true', help='ajouter au CSV déjà écrit (chunks)')

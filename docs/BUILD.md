@@ -29,13 +29,26 @@ Build with the SDK referenced in `docs/HANDOFF-NOUVELLE-SESSION.md` §1 (current
 `connectiq-sdk-win-9.3.0-2026-10-20-95888f262`). Measured sizes only compare at
 the same SDK version — changing SDK shifts them (~200 B here).
 
-## Two binaries: the 32 KB products
+## The 32 KB products: not published (measured §44)
 
 A data field must fit the memory reserved for the `datafield` app type on every
-product declared in `manifest.xml`. That reserve is 32 768 B on 22 of them (enduro,
-fenix6, fr55, fr245, instinct2*, venus*, legacy*, vivoactive3m/4/4s, d2air,
-fenixchronos, …) and the published field measured **34 867 B** there. So those
-products compile a build **without the ANT+ block**:
+product declared in `manifest.xml` — but that reserve is also the **runtime heap
+budget**, and the VM itself takes a fixed slice before the app's first
+allocation. Measured 2026-12-02 with throwaway probe fields on the Enduro
+simulator (docs/HANDOFF-ANT-BRIDGE.md §44): a 918 B field starts; a 20 997 B one
+loads then dies `Out Of Memory` on its first `println` — the VM had already taken
+`32 768 − 20 997 = 11 771 B`. Our smallest build is 26 049 B code+data, so on a
+32 768 B product the heap budget is negative: the simulator answers
+`Failed loading application` and not one line of app code runs. No amount of
+`excludeAnnotations` fixes that — the `Total:` line of `--build-stats` is a
+**compile** gate, not an execution budget.
+
+Decision (partner, 2026-12-02): every product whose `datafield` limit is 32 768 B
+was **removed from `manifest.xml`** — `tools/remove-small-products.py` did it, and
+`memory-gate.py --check` is now red while any such product is in the manifest.
+Published products start at 65 536 B (fr645m), most are 131 072 or 262 144 B.
+
+The two-variant machinery from §43 stays as insurance:
 
 - `AntBridge.mc`, `AntChannel.mc`, `AntPages.mc` — classes, constants and their
   `(:test)` functions — carry the annotation `(:antx)`;
@@ -46,60 +59,76 @@ products compile a build **without the ANT+ block**:
   class named `AntBridge` exists in any given binary, so callers
   (`EbikeField`, `BleManager`) do not change.
 
-What a 32 KB product therefore loses: the ANT+ bridge, the device journal (the
-`HB`/`TRY`/`OPEN` lines live inside the bridge — only the `APP` marker remains, and
-it prints no `bridge=` field), and the « ANT+ Bridge » row of the settings menu.
-BLE display, demo mode and `.FIT` developer fields are untouched, as is the search
-screen. The `cfgBridge` property stays declared in `resources/settings.xml`: it is
-still listed by the phone app on those watches and does nothing there.
+Zero runtime cost, and if a small product ever returns to the manifest the
+mechanism is already measured and proved. No published product currently carries
+an `excludeAnnotations = antx` line; the marked block in the jungle is generated
+by `tools/memory-gate.py` from the audit — never edit it by hand.
 
-The list of excluded products is **measured, not inferred**. The SDK's own table
-(`com/garmin/monkeybrains/devices/devices.xml` in `monkeybrains.jar`) gives the
-limit per product, but the same sources reach 35 030 B on `fr55` and 25 408 B on
-`instincte40mm` at the same 32 768 B limit — so a table-based rule would strip the
-bridge from three products that fit. Two audits, two questions — and they are not
-interchangeable: an audit of the shipped configuration cannot justify the block,
-because an excluded product is small *by construction*. What the block answers is
-the counterfactual, “would this product fit **with** the bridge”, and only
-`--bridge` measures that:
+When a product does exclude the bridge, it loses: the ANT+ bridge, the device
+journal (the `HB`/`TRY`/`OPEN` lines live inside the bridge — only the `APP`
+marker remains, and it prints no `bridge=` field), and the « ANT+ Bridge » row of
+the settings menu. BLE display, demo mode and `.FIT` developer fields are
+untouched, as is the search screen. The `cfgBridge` property stays declared in
+`resources/settings.xml`: it is still listed by the phone app on those watches and
+does nothing there.
+
+The publication proof is now one audit — every published product builds the
+bridge:
 
 ```
-# 1. which products would NOT fit with the bridge — this is what the block lists
-python tools/memory-audit.py --bridge --out %TEMP%\gate-bridge.csv        # ~15 min
-python tools/memory-gate.py --audit %TEMP%\gate-bridge.csv --write
-python tools/memory-gate.py --audit %TEMP%\gate-bridge.csv --check
-
-# 2. does everything we publish fit as configured? must report 0 over, 0 failures
-python tools/memory-audit.py --out %TEMP%\gate.csv
+# does everything we publish fit as configured? must report 0 over, 0 failures
+python tools/memory-audit.py --out %TEMP%\gate.csv            # 114 products, ~15 min
+python tools/memory-gate.py --audit %TEMP%\gate.csv --write   # regenerates the block
+python tools/memory-gate.py --audit %TEMP%\gate.csv --check   # must be OK
 ```
-
-`--bridge` writes a throwaway `monkey.audit.jungle` (gitignored) with the
-per-product lines stripped, keeping `base.excludeAnnotations = noantx` — without it
-both `AntBridge` variants would compile together. Cheaper form of the same proof,
-used when only the sources changed: run 2 over all products (any product that would
-fail *with* the bridge shows up there as DEPASSE), plus `--bridge --only <the
-excluded ids>` to confirm each still needs its exclusion.
 
 `memory-audit.py` builds every product in the manifest and reports the `Total:` of
 `--build-stats 0`, the same number the compiler quotes in “PRG generated exceeds the
 memory limit of app type 'datafield' … N bytes used out of M available”.
-`memory-gate.py` writes the marked block in the jungle from that measurement, and
-lists as a comment the products whose limit is small but which still fit — they keep
-their bridge and are where the room will run out first. Replay both after any change
-of SDK, of sources that moves the size, or of the product list; `--check` before
-submitting. Never edit the block by hand.
+`memory-gate.py` writes the marked block in the jungle from that measurement and
+checks the manifest against the SDK table: **red** if any manifest product has a
+`datafield` limit of 32 768 B or less (the §44 arithmetic — no exclusion list can
+save those), and it flags products whose measured margin under the limit drops
+below `VM_HEADROOM = 12 288 B` (the 11 771 B the VM was measured taking, plus
+margin): those compile but will never run. Replay after any change of SDK, of
+sources that moves the size, or of the product list; `--check` before submitting.
+Never edit the block by hand.
 
-Both variants must compile: `-d edge1060 -t -l 2` (bridge variant, full test code)
-and `-d enduro -t -l 2` (excluded variant). If the second one fails with
-“Undefined symbol ':AntBridge'”, an annotation is missing somewhere in the
-`(:antx)` set — the test functions of those files must be excluded with their
-classes. Measured 2026-12-02: `enduro` 34 867 B → 26 021 B; Edge/epix/fenix7-and-up
-binaries unchanged.
+If a per-product exclusion is ever reintroduced, the list must stay **measured,
+not inferred** — the same sources reach 35 030 B on `fr55` and 25 408 B on
+`instincte40mm` at the same 32 768 B limit, so the table alone is not the
+measure. The counterfactual audit exists for that: `--bridge` writes a throwaway
+`monkey.audit.jungle` (gitignored) with the per-product exclusion lines stripped,
+keeping `base.excludeAnnotations = noantx` — without it both `AntBridge` variants
+would compile together — and measures every product **with** the bridge. That is
+the only way to know what a currently-excluded product would do.
+
+Both variants must still compile, and note the trap: since the small products left
+the manifest, `monkeyc` refuses `-d enduro` outright — “Target device id 'enduro'
+is not enabled in the application manifest file” — so the no-bridge variant would
+quietly stop being compiled by anything. `tools/ant-variant-compile-check.py`
+keeps it proved: it writes a throwaway manifest (adds `enduro` + `fr55`, both
+gitignored) and jungle, and runs the test build of both variants — `edge1060`
+with the bridge, `enduro` without. Measured 2026-12-02 after the removal: with
+bridge OK (196 988 B `.iq` tests), without bridge OK (152 012 B `.iq` tests). If
+the no-variant run fails with “Undefined symbol ':AntBridge'”, an annotation is
+missing somewhere in the `(:antx)` set — the test functions of those files must
+be excluded with their classes. Measured 2026-12-02: `enduro` 34 867 B → 26 021 B
+with the bridge excluded; Edge/epix/fenix7-and-up binaries unchanged.
+
+One caution on parallelism: `memory-audit.py` chunks run **sequentially**, not as
+parallel background jobs. Four concurrent `monkeyc` processes sharing `bin/gen`
+produced spurious results (retries, and one real “Undefined symbol” failure that
+passes alone); sizes measured in parallel happened to match the sequential audit,
+but the sequential run is the proof of record.
 
 ## Local simulator
 
 For the simulator, use `.iq` builds. The `.iq` files in `bin/` are for that
-purpose.
+purpose. Expected failure, not a bug: this field never loads in the simulator of
+a product whose `datafield` limit is 32 768 B — `Failed loading application`,
+nothing printed (§44: the module cannot fit the execution budget there). Test the
+field in the simulator of a published product (edgeexplore, edge1050, …).
 
 `monkeydo` does not start the simulator: start `bin\simulator.exe`, wait ~25 s,
 then run it. And for a **data field**, the simulator needs an activity session
