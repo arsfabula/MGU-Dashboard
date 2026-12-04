@@ -3002,3 +3002,50 @@ ANT+ au même numéro 5101 » n'a jamais été observé et n'a plus de portée
 sur ce conflit. Consigné dans les deux QUICKSTART sous « observé ».
 
 Question §50 fermée ; rien de technique n'a changé — documentation seule.
+
+
+## 52. Sorties vélo réel : P4 prouvé avec valeurs réelles, `Motor Power` enfin mesuré, pont reçu par l'Epix en emtb (2026-12-04, mesure)
+
+Deux sorties vélo réel, même configuration que §49 : **Edge avec le champ (install store) +
+pont activé, émetteur** ; **Epix profil VTT électrique (emtb), récepteur, sans le champ**.
+Quatre copies Connect dans le sandbox. Identification par `file_id.serial_number` (3341517819
+= Edge, 3471544025 = Epix) : Edge = `25287564274_ACTIVITY.fit` (sortie 1, 09:16) et
+`25287568512_ACTIVITY.fit` (sortie 2, 10:56) — mêmes octets que les `.fit` locaux de
+`E:\GARMIN\Activities` ; Epix = `25286834928_ACTIVITY.fit` et `25287554991_ACTIVITY.fit`.
+
+### Côté Edge : `tools/fit-fields-check.py` rend **code 0 pour la première fois**
+
+11 définitions sur 11, `application_id` réel, et **toutes les valeurs sont réelles**, plus
+synthétiques : `Cyclist Power` 10…340 / 10…400 W, `Cadence` 1…113 / 1…129, `Motor Power`
+**458 valeurs, 10…540 W** (sortie 1) — le champ que le démo ne pouvait pas prouver (§48)
+l'est enfin — `Battery` 96…100 %, `Range` 82…86 km, session/lap `Avg Power` 71 / 89.
+**Item 14(a) fermé : P4 est prouvé de bout en bout avec des valeurs de vélo réel.**
+
+Observation non expliquée, sans effet sur le verdict : la sortie 2 porte peu d'échantillons
+`Assistance` (18, tous =1), `Motor Power` (10) et `Range` (19, tous =149). Le comptage de
+l'outil ignore les zéros ; en assistance 1 le moteur n'a presque pas assisté, donc des zéros
+filtre-à-filtre. Les définitions sont toutes là et les autres champs pleins (652 `Cyclist
+Power`, 749 `Battery`) : pas de défaut de chaîne FIT, pas plus d'explication ferme.
+
+### Côté Epix : le profil emtb accepte les deux canaux
+
+Aucune définition (attendu, pas de champ), mais `device_info` avec **`bike_power` ET
+`light_electric_vehicle`, `serial_number: 5101`** — et du natif plein : session 1 `avg_power`
+67 / `max_power` 292, `avg_cadence` 82 / `max_cadence` **113** ; session 2 `avg_power` 85 /
+369, `max_cadence` **129**. Cela confirme que la limitation du §50 (appairage `bike_power`
+refusé) est propre au **profil e-bike de l'entrée de gamme**, pas au concept : le même
+appareil qui recevait déjà nos signaux en natif le 2/12 (§49) les appaire et les nomme
+(`product: 21553`) en profil emtb.
+
+### Confrontation seconde par seconde des deux enregistrements
+
+La **cadence colle** : 91 % et 92 % des paires temporelles à ±2 tours/min, et le
+`max_cadence` des deux fichiers est exactement égal (113/113, 129/129). La **puissance ne
+colle pas au dixième** (31…41 % à ±2 W), **et c'est voulu, c'est dans le code** : le pont
+émet une **moyenne glissante de 3 s** (`_model.powerW3s`, `AntBridge.mc:381-399` — un vrai
+capteur tient une moyenne ; la Table 8-1 porte la force appliquée), l'écran et le champ
+développeur gardent l'instantané. Réchauffer la série instantanée de l'Edge par une fenêtre
+de 3 s fait monter la concordance (41→54 %, 31→46 %) sans atteindre la cadence — chaque
+appareil date ses records à sa main et le récepteur lisse aussi. Aux extrémités longues
+(moyennes de session), les deux fichiers disent la même sortie : 71 vs 67 W et 89 vs 85 W
+(±5 %). Le partenaire juge l'ensemble cohérent à l'usage ; les chiffres le sont.
