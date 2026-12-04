@@ -3021,11 +3021,12 @@ synthétiques : `Cyclist Power` 10…340 / 10…400 W, `Cadence` 1…113 / 1…1
 l'est enfin — `Battery` 96…100 %, `Range` 82…86 km, session/lap `Avg Power` 71 / 89.
 **Item 14(a) fermé : P4 est prouvé de bout en bout avec des valeurs de vélo réel.**
 
-Observation non expliquée, sans effet sur le verdict : la sortie 2 porte peu d'échantillons
-`Assistance` (18, tous =1), `Motor Power` (10) et `Range` (19, tous =149). Le comptage de
-l'outil ignore les zéros ; en assistance 1 le moteur n'a presque pas assisté, donc des zéros
-filtre-à-filtre. Les définitions sont toutes là et les autres champs pleins (652 `Cyclist
-Power`, 749 `Battery`) : pas de défaut de chaîne FIT, pas plus d'explication ferme.
+Observation expliquée par le partenaire le jour même : la sortie 2 a été faite
+**moteur coupé sauf au départ** — assistance à peine sollicitée. D'où les peu d'échantillons
+non nuls `Assistance` (18, tous =1), `Motor Power` (10) et `Range` (19, tous =149) : le
+comptage de l'outil ignore les zéros, et un moteur coupé lit zéro filtre-à-filtre. Les
+définitions sont toutes là et les autres champs pleins (652 `Cyclist Power`, 749 `Battery`) :
+rien de cassé dans la chaîne, le profil des valeurs suit l'usage réel du vélo.
 
 ### Côté Epix : le profil emtb accepte les deux canaux
 
@@ -3049,3 +3050,11 @@ de 3 s fait monter la concordance (41→54 %, 31→46 %) sans atteindre la caden
 appareil date ses records à sa main et le récepteur lisse aussi. Aux extrémités longues
 (moyennes de session), les deux fichiers disent la même sortie : 71 vs 67 W et 89 vs 85 W
 (±5 %). Le partenaire juge l'ensemble cohérent à l'usage ; les chiffres le sont.
+
+Le sandbox `C:\Users\greg\git\ebike-sandbox` a été **supprimé le 4/12** sur accord du
+partenaire (item 12 du strip de publication : répertoire de travail, jamais committé ; il
+portait aussi un dépôt git local d'archives de mesures, sans remote). Une archive complète
+est gardée dans `C:\Users\greg\AppData\Local\Temp\opencode\ebike-sandbox-archive-2026-12-04.zip`
+(5,7 Mo, temporaire — à purger comme le reste). Les fichiers `.fit` cités par chemin dans ce
+dossier ne sont donc plus sur disque ; les activités Garmin restent téléchargeables depuis
+Garmin Connect.
