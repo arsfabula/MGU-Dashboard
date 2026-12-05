@@ -28,15 +28,18 @@ Activity ▸ **Activity Settings** ▸ **Connect IQ Fields** ▸ **MGU Dashboard
 
 Continuous (power, cadence, assist, battery, range), plus summary and per lap, in Garmin Connect.
 
-## Using two devices (with the ANT+ Bridge)
+## The BLE to ANT+ bridge (two devices required)
 
-The ANT+ Bridge lets a first device connected to the MGU re-broadcast the data as wireless sensors to a second device (for example a bike computer), which records them in its native fields.
+The ANT+ Bridge will re-broadcast the data read from the MGU Pinion e-bike as both a standard LEV (Light Electric Vehicle) and Power meter device. This allows an ecosystem such as Garmin Connect to calculate your FTP and other bike related performance info.
 
-1. **Two supported devices**: both must be Garmin devices on the MGU Dashboard compatibility list.
-2. **Install MGU Dashboard on only one of the two.** Observed: if both run the data field, both try to connect to the bike over Bluetooth at the same time and the connection becomes unstable. Let only one device stay connected to the bike; the ANT+ Bridge feeds the second one.
+1. **Two devices**: one Garmin device which is on the MGU Dashboard compatibility list and a second device (watch or bike computer, any brand) that can connect to a standard ANT+ Power Meter.
+
+2. **Install MGU Dashboard on only one of the two.** When installed on 2 Garmin devices in parallel, both will try accessing your MGU Pinion e-bike and cause conflicts.
+
 3. **Configure and start the data field**: add it to an activity's data screens, turn on the **ANT+ Bridge** (off by default) in **Settings ▸ Connect IQ Fields ▸ MGU Dashboard**, then start the activity.
+
 4. **On the second device, pair the two sensors** re-broadcast by the first one: an e-bike **power** sensor (*bike power* type) and an **LEV** sensor (*light electric vehicle* type).
-   - Note: power sensors are not supported on some entry-level Garmin devices (e.g. Edge Explore in the e-bike profile: the power sensor pairing is refused). In that case only the LEV sensor can be paired: battery and range are recorded, power and cadence are not.
+
 5. **On the second device, start an activity and configure the native Garmin fields** you want to see (power, cadence, battery…): those two "sensors" feed them.
 
 ## Troubleshooting
@@ -44,6 +47,6 @@ The ANT+ Bridge lets a first device connected to the MGU re-broadcast the data a
 - "Scanning…" all the time: move closer, motor on.
 - "Waiting…": restart the activity or power-cycle the motor.
 - No pairing: bike already paired, or forget it in the watch's Bluetooth settings.
-- Data dropping out, unstable connections: does a second device have MGU Dashboard? The bike does not handle two Bluetooth connections at once — remove the data field from the second device (see "Using two devices").
+- Data dropping out, unstable connections: does a second device have MGU Dashboard? The bike does not handle two Bluetooth connections at once — remove the data field from the second device (see "The BLE to ANT+ bridge").
 - Needle pinned at the top: "Auto" FTP too low, pick a value.
 - No bike, or white screen in the simulator: turn **Demo mode** on, then off.
