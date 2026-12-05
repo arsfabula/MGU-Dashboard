@@ -171,7 +171,60 @@ Pour *LEV*, aucun de ces champs n'est encore apparu : la correspondance pages LE
 
 ---
 
-## 6. Règle de lecture pour la suite
+## 6. Synthèse : ce que le BLE du vélo dit → ce que les deux profils peuvent porter → ce que nous émettons
+
+Inventaire à l'état du 2026-12-05 (0.1.0 publiée). Côté lecture : `source/Sigma.mc`
+(trames RX1/RX2/RX3/RX7, mapping complet dans `PROTOCOL.md` §S.2‑S.4) et
+`source/EbikeData.mc` (modèle). Côté émission : `source/AntPages.mc` et `source/AntBridge.mc`
+(mapping modèle → pages, fonction `sendNext`). Les verdicts « consommé » viennent des `.FIT`
+mesurés (HANDOFF §49, §50, §52). Les trois questions sont distinctes et la table les sépare :
+la source le‑dit ? le profil peut‑le‑porter ? nous l'émettons‑nous ?
+
+**Ce que le BLE du vélo fournit** : RX1 *RIDE* — vitesse, distance de sortie, puissance
+cycliste, couple pédalier, cadence (tout injecté sauf la distance de sortie, écran seul) ;
+RX2 *MOTOR* — puissance moteur (seule injectée), couple, courant et tension (0xFFFF = absent
+sur le vélo vu), température, assistance 0…76 % (le reste : journal hex seulement) ; RX3
+*BATTERY* — SOC et autonomie (injectés), température (échelle non validée, 0x80=128 vu),
+courant, tension, capacité (non injectées) ; RX7 *ASSISTANCE* — mode d'assistance
+(0 = off, vu 1…3, injecté) ; RX4‑RX6/RX8 non caractérisées.
+
+| Donnée du vélo (BLE) | Spec *Bicycle Power* | Spec *LEV* | Émis par nous | Consommé par un récepteur natif (mesuré) |
+|---|---|---|---|---|
+| Puissance cycliste | **oui** (0x10, Table 8‑1) | non — aucune puissance absolue | oui — moyenne glissante 3 s tenue (§25 du HANDOFF ; l'instantané reste dans le `.FIT` développeur) | oui — `record.power` / `accumulated_power` (epix, §49/§52) |
+| Cadence | **oui** (0x10) | **non — aucune cadence dans LEV** | oui | oui — à ±2 tr/min sur 91…92 % des paires, `max_cadence` identiques des deux côtés (§52) |
+| Vitesse | non | **oui** (pages 1/2/3) | oui | non isolable du GPS dans leurs fichiers |
+| Autonomie restante | non | **oui** (page 2, 1,5 octet /1 km) | oui | oui — Edge « champ 117 » = 69…74 pendant que nous émettions 68…75 (§50) |
+| SOC batterie | non | **oui** (page 3, bits 6‑0) | oui | oui — Edge « champ 118 » = 79…80 (§50) |
+| **Puissance moteur** | non | **non** — seul le ratio % Assist | non, **et impossible en natif** avec ces deux profils | atteignable **uniquement** par FitContributor — prouvé §52 (10…540 W). C'est l'argument P4. |
+| Mode d'assistance (RX7) | non | **oui** (travel mode, Tables 5‑2/5‑4) | **non — jamais** (voir §6.1) | — |
+| % assistance (RX2[9]) | non | **oui** (page 3, ratio `Motor/(Motor+User)`, `lev.txt:1126`) | **non — jamais** (voir §6.1) | — |
+| Couple pédalier / moteur | 0x11/0x12 réservées aux capteurs couple — non applicables à un « power only » (§2) | non | non — **pas de place** dans les profils choisis | — |
+| Tension / courant / température batterie | 0x52 = tension *du capteur* | page 4 : cycles, Wh/km, tension /4 V ; page 1 : *état* de température seulement | non — et échelles de la source non validées | — |
+| Odomètre (km totaux) | non | **oui** (page 2, 3 octets /0,01 km) | émis **à 0** — le vélo ne donne que la distance de *sortie* (RX1) | — |
+| Distance de sortie | non | non | non — écran ; le `.FIT` du récepteur la tient du GPS | — |
+
+### 6.1 Le seul écart corrigible, écrit depuis longtemps
+
+Le vélo *dit* le mode (RX7) et le pourcentage (RX2[9]) ; la spec LEV *sait* les porter ;
+mais `AntBridge.sendNext` calcule le travel mode depuis `_model.assistPercent`, que rien ne
+pose sur un vélo réel (seul le démo y touche, et à null) : **travel mode figé à 000
+« assist coupée » même quand le moteur aide, % Assist à 0** (HANDOFF §24 ligne ~1439 et §31).
+Le correctif est écrit au §24 : `model.assistPercent = d[9]` + travel mode dérivé du mode.
+Cousin technique de l'item 15 (démo) ; candidat 0.1.1.
+
+### 6.2 Note d'identité — un point où le produit a délibérément dévié de §4
+
+Les deux canaux partagent le **même numéro d'appareil, 5101** (`NUMBER_BP`/`NUMBER_LEV`,
+`AntPages.mc:45-46`). C'est licite : l'identité ANT est portée par le *device number* **au
+sein d'un device type** — les nôtres diffèrent, 11 et 20. Le §4 (« numéros d'appareil
+différents ») était une précaution de banc, où le même type tournait sur trois réseaux.
+Conséquence pratique validée par la mesure : dans les `.FIT` des récepteurs, le
+`serial_number: 5101` des deux `device_info` (bike_power **et** light_electric_vehicle) est
+la signature qui attribue les deux signaux à notre app (§49/§50/§52).
+
+---
+
+## 7. Règle de lecture pour la suite
 
 Tout ce qui est écrit ici est soit une citation de profil (avec table et ligne), soit un relevé
 d'appareil (avec fichier et offset). Les deux sont signalés. Si une affirmation future contredit
