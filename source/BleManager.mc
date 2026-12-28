@@ -13,8 +13,8 @@ class BleManager extends BluetoothLowEnergy.BleDelegate {
     //! (Edge Explore 2 fw 27.14, 2026-10-14, BleManager.initialize:115), and the
     //! ride data never needed it — everything is decoded on the Sigma/FD6D
     //! service below. The UUID stays as a scan filter so the bike is still
-    //! identified and paired. See archive/Cap.mc.bak, archive/Bcp.mc.bak and
-    //! docs/PROTOCOL.md.
+    //! identified and paired. The abandoned BCP/CAP history is not kept in the
+    //! repo (the probe files were deleted at the strip); see docs/PROTOCOL.md.
     public const SERVICE_UUID = BluetoothLowEnergy.longToUuid(0x5E8597AA69D911EAL, 0xBC550242AC130003L);
 
     //! Number of registration attempts before giving BLE up for this run of

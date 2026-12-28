@@ -25,18 +25,11 @@ class EbikeData {
     public var powerW3s as Number? = null;
     public var motorPowerW as Number? = null;
     public var cadenceRpm as Number? = null;
-    public var torqueNm as Number? = null;
     public var assistPercent as Number? = null;
     public var assistMode as Number? = null;
     public var batterySoc as Number? = null;
     public var rangeKm as Number? = null;
-    public var temperatureC as Float? = null;
-    public var altitudeM as Number? = null;
     public var odometerKm as Float? = null;
-    public var tripTimeS as Number? = null;
-    public var tripDistanceKm as Float? = null;
-    public var avgSpeedKmh as Float? = null;
-    public var maxSpeedKmh as Float? = null;
     public var lastUpdate as Number = 0;
 
     //! Rider-power samples kept for the 3 s moving average drawn by the gauge.
@@ -107,31 +100,6 @@ class EbikeData {
             return AGE_UNKNOWN;
         }
         return now - lastUpdate;
-    }
-
-    public function reset() {
-        connected = false;
-        bikeName = null;
-        speedKmh = null;
-        powerW = null;
-        powerW3s = null;
-        _pwHead = 0;
-        _pwCount = 0;
-        motorPowerW = null;
-        cadenceRpm = null;
-        torqueNm = null;
-        assistPercent = null;
-        assistMode = null;
-        batterySoc = null;
-        rangeKm = null;
-        temperatureC = null;
-        altitudeM = null;
-        odometerKm = null;
-        tripTimeS = null;
-        tripDistanceKm = null;
-        avgSpeedKmh = null;
-        maxSpeedKmh = null;
-        lastUpdate = 0;
     }
 }
 

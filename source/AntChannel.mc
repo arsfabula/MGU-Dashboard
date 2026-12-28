@@ -38,7 +38,6 @@ import Toybox.Test;
     private var _periodTicks as Number;
     private var _channel as Ant.GenericChannel? = null;
     private var _sent = 0 as Number;
-    private var _failed = 0 as Number;
     private var _attempts = 0 as Number;
     private var _stateCode = $.ST_CLOSED;
     private var _state = "CLOSED";
@@ -68,14 +67,10 @@ import Toybox.Test;
         return _sent;
     }
 
-    public function failed() as Number {
-        return _failed;
-    }
-
     //! Une seule ligne, pour le résumé du pont : c'est l'indicateur
     //! d'acquisition (décision D7) et la trace de reprise après fermeture.
     public function stateLine() as String {
-        return _name + " " + _state + " n=" + _sent + " f=" + _failed + " a=" + _attempts;
+        return _name + " " + _state + " n=" + _sent + " a=" + _attempts;
     }
 
     public function markOpen() as Void {
@@ -154,7 +149,6 @@ import Toybox.Test;
     public function send(page as Array<Number>) as Boolean {
         var channel = _channel;
         if (channel == null) {
-            _failed++;
             return false;
         }
         var message = new Ant.Message();
@@ -168,8 +162,6 @@ import Toybox.Test;
         }
         if (ok) {
             _sent++;
-        } else {
-            _failed++;
         }
         return ok;
     }

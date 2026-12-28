@@ -13,15 +13,15 @@ class Sigma {
 
     //! SIGMA_LIVE_RIDE_INFORMATION (10 bytes, RX1, observed): [0:2] Speed u16
     //! ×0.1 km/h, [2:6] Distance u32 m, [6:8] TreadlePower u16 W,
-    //! [8] TreadleTorque u8 Nm, [9] Cadence u8 rpm.
+    //! [8] TreadleTorque u8 Nm, [9] Cadence u8 rpm. The distance and torque
+    //! fields are decoded nowhere in the app (no reader since the strip) :
+    //! they are not injected into the model. See docs/PROTOCOL.md §S.2.
     public function parseRide(d as ByteArray, model as EbikeData) as Void {
         if (d.size() < 10) {
             return;
         }
         model.speedKmh = _u16(d, 0) / 10.0;
-        model.tripDistanceKm = _u32(d, 2) / 1000.0;
         model.setPower(_u16(d, 6));
-        model.torqueNm = d[8];
         model.cadenceRpm = d[9];
     }
 
@@ -54,35 +54,17 @@ class Sigma {
     //! [6:8] EstimatedRange u16, [8] LogicBatteryLevel, [9]
     //! BatteryDisplayFlashing, [10:12] BatteryCapacity u16. SOC and range are
     //! validated on the bike; current / voltage / temperature / capacity
-    //! scales are NOT (see docs/PROTOCOL.md §S.3 — temp seen as 0x80=128).
+    //! scales are NOT (see docs/PROTOCOL.md §S.3 — temp seen as 0x80=128), so
+    //! none of them is injected into the model.
     public function parseBattery(d as ByteArray, model as EbikeData) as Void {
         if (d.size() < 12) {
             return;
         }
         model.batterySoc = d[0];
         model.rangeKm = _u16(d, 6);
-        model.temperatureC = d[5].toFloat();
     }
 
     private function _u16(d as ByteArray, i as Number) as Number {
         return (d[i + 1] << 8) | d[i];
-    }
-
-    //! Signed 16-bit little-endian read.
-    public function i16(d as ByteArray, i as Number) as Number {
-        var v = (d[i + 1] << 8) | d[i];
-        if (v > 32767) {
-            v -= 65536;
-        }
-        return v;
-    }
-
-    //! Raw 16-bit little-endian read (for logging unvalidated fields).
-    public function u16(d as ByteArray, i as Number) as Number {
-        return _u16(d, i);
-    }
-
-    private function _u32(d as ByteArray, i as Number) as Number {
-        return ((d[i + 3] << 24) | (d[i + 2] << 16) | (d[i + 1] << 8) | d[i]) & 0xFFFFFFFF;
     }
 }
