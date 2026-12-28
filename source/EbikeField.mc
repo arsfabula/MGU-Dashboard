@@ -498,7 +498,11 @@ class EbikeDataField extends WatchUi.DataField {
     //! across its cells at their final cell width. `budget` is the height the
     //! row may claim: the fit is capped by it, and the returned band never
     //! exceeds it, so what the layout reserves and what the draw re-fits can
-    //! never disagree.
+    //! never disagree. The fit chosen here is STORED in the cell (:fit) and
+    //! reused by _drawCell: the same value+unit at the same width against a
+    //! taller-or-equal budget picks the same font (the band is maxH+labelH+8,
+    //! so every stored fit re-passes the draw-time check), and the VM stack is
+    //! shallow — one text-measurement ladder per cell per draw, not two.
     private function _rowBandH(dc as Dc, cells as Array<Dictionary>, w as Number, showLabels as Boolean, budget as Number) as Number {
         var n = cells.size();
         if (n == 0 || budget <= 0) {
@@ -509,6 +513,7 @@ class EbikeDataField extends WatchUi.DataField {
         for (var i = 0; i < n; i++) {
             var c = cells[i] as Dictionary;
             var fit = _fitValueFont(dc, c[:value] as String, c[:unit] as String, cellW, budget, showLabels);
+            c[:fit] = fit;
             var fh = Graphics.getFontHeight(fit[:valueFont] as FontType);
             if (fh > maxH) {
                 maxH = fh;
@@ -553,6 +558,11 @@ class EbikeDataField extends WatchUi.DataField {
     }
 
     //! Draws a companion row as n equal cells centered in [x, x+w].
+    //! Each cell carries the font fit computed by _rowBandH (:fit) — the draw
+    //! re-measures nothing except in the label-does-not-fit fallback. The cell
+    //! travels as its Dictionary (label/value/unit/fit): the VM stack is
+    //! shallow and the compiler caps method arity, so fewer parameters is the
+    //! shape this frame must keep.
     private function _drawValueRow(dc as Dc, cells as Array<Dictionary>, x as Number, y as Number, w as Number, h as Number, showLabels as Boolean) as Void {
         var n = cells.size();
         if (n == 0 || h <= 0) {
@@ -560,8 +570,7 @@ class EbikeDataField extends WatchUi.DataField {
         }
         var cellW = w / n;
         for (var i = 0; i < n; i++) {
-            var c = cells[i] as Dictionary;
-            _drawCell(dc, x + i * cellW, y, cellW, h, c[:label] as String, c[:value] as String, c[:unit] as String, showLabels);
+            _drawCell(dc, x + i * cellW, y, cellW, h, cells[i] as Dictionary, showLabels);
         }
     }
 
@@ -735,9 +744,12 @@ class EbikeDataField extends WatchUi.DataField {
         return {:valueFont => chosen, :showUnit => showUnit};
     }
 
-    private function _drawCell(dc as Dc, x as Number, y as Number, w as Number, h as Number, label as String, value as String, unit as String, showLabels as Boolean) as Void {
+    private function _drawCell(dc as Dc, x as Number, y as Number, w as Number, h as Number, cell as Dictionary, showLabels as Boolean) as Void {
         var withLabel = showLabels;
-        var fit = _fitValueFont(dc, value, unit, w, h, withLabel);
+        var label = cell[:label] as String;
+        var value = cell[:value] as String;
+        var unit = cell[:unit] as String;
+        var fit = cell[:fit] as Dictionary;
         var vf = fit[:valueFont] as FontType;
         var labelH = withLabel ? Graphics.getFontHeight(Graphics.FONT_XTINY) : 0;
         if (withLabel && Graphics.getFontHeight(vf) + labelH + 2 > h - 6) {

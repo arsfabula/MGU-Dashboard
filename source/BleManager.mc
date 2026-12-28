@@ -290,21 +290,32 @@ class BleManager extends BluetoothLowEnergy.BleDelegate {
             var t = System.getTimer();
             // Real stream: Sigma/FD6D service. Tag the characteristic so
             // probing 00000001..08 is readable (RX1..RX8).
+            // decoded = a branch that wrote the model ran: only then does the
+            // screen have anything new to show. Undecoded notifications (RX5,
+            // 0B/0E, wrong sizes) leave the model untouched — a redraw per
+            // such frame is pure CPU at the measured ~11.6 notifications/s.
+            var decoded = false;
             var uuid = characteristic.getUuid();
             if (uuid.equals(FD6D_NOTIFY_UUID) && value.size() == 10) {
                 _sigma.parseRide(value, _model);
                 _model.lastUpdate = t;
+                decoded = true;
             } else if (uuid.equals(FD6D_MOTOR_UUID) && value.size() == 10) {
                 _sigma.parseMotor(value, _model);
                 _model.lastUpdate = t;
+                decoded = true;
             } else if (uuid.equals(FD6D_BATTERY_UUID) && value.size() == 12) {
                 _sigma.parseBattery(value, _model);
                 _model.lastUpdate = t;
+                decoded = true;
             } else if (uuid.equals(FD6D_ASSISTANCE_UUID) && value.size() == 2) {
                 _sigma.parseAssist(value, _model);
                 _model.lastUpdate = t;
+                decoded = true;
             }
-            WatchUi.requestUpdate();
+            if (decoded) {
+                WatchUi.requestUpdate();
+            }
             //! FIT recording rides along on incoming RX traffic: this is the only
             //! periodic event source that keeps firing while the data field
             //! page is hidden (Toybox.Timer is not available to data fields).
