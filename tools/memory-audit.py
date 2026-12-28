@@ -44,7 +44,11 @@ PRG_SIZE = re.compile(r'Total PRG Size: (\d+) bytes')
 
 
 def default_sdk():
-    root = os.path.join(os.environ['APPDATA'], 'Garmin', 'ConnectIQ', 'Sdks')
+    # Windows : %APPDATA%\Garmin\ConnectIQ\Sdks ; POSIX : ~/.Garmin/ConnectIQ/Sdks
+    if os.name == 'nt':
+        root = os.path.join(os.environ['APPDATA'], 'Garmin', 'ConnectIQ', 'Sdks')
+    else:
+        root = os.path.join(os.path.expanduser('~'), '.Garmin', 'ConnectIQ', 'Sdks')
     sdks = sorted(d for d in os.listdir(root) if d.startswith('connectiq-sdk-'))
     if not sdks:
         raise SystemExit('aucun SDK trouvé dans %s' % root)
@@ -83,7 +87,12 @@ def main():
                          "(justifie le bloc d'exclusions du jungle)")
     args = ap.parse_args()
 
-    monkeyc = os.path.join(args.sdk, 'bin', 'monkeyc.bat')
+    # Windows : bin\monkeyc.bat ; POSIX : bin/monkeyc (choix par OS : les SDK
+    # Linux embarquent aussi un .bat)
+    if os.name == 'nt':
+        monkeyc = os.path.join(args.sdk, 'bin', 'monkeyc.bat')
+    else:
+        monkeyc = os.path.join(args.sdk, 'bin', 'monkeyc')
     root = ET.parse(args.manifest).getroot()
     products = sorted(p.get('id') for p in root.iter(IQ + 'product'))
     if args.only:

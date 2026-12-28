@@ -53,7 +53,11 @@ VM_HEADROOM = 12288
 
 def default_sdk():
     """Le SDK Connect IQ le plus récent installé (les noms de dossiers sont datés)."""
-    root = os.path.join(os.environ['APPDATA'], 'Garmin', 'ConnectIQ', 'Sdks')
+    # Windows : %APPDATA%\Garmin\ConnectIQ\Sdks ; POSIX : ~/.Garmin/ConnectIQ/Sdks
+    if os.name == 'nt':
+        root = os.path.join(os.environ['APPDATA'], 'Garmin', 'ConnectIQ', 'Sdks')
+    else:
+        root = os.path.join(os.path.expanduser('~'), '.Garmin', 'ConnectIQ', 'Sdks')
     sdks = sorted(d for d in os.listdir(root) if d.startswith('connectiq-sdk-'))
     if not sdks:
         raise SystemExit('aucun SDK trouvé dans %s' % root)

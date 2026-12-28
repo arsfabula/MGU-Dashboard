@@ -22,14 +22,36 @@ PRODUCTS = ['enduro', 'fr55']          # deux produits a 32 768 o, hors manifest
 
 
 def default_sdk():
-    root = os.path.join(os.environ['APPDATA'], 'Garmin', 'ConnectIQ', 'Sdks')
+    # Windows : %APPDATA%\Garmin\ConnectIQ\Sdks ; POSIX : ~/.Garmin/ConnectIQ/Sdks
+    if os.name == 'nt':
+        root = os.path.join(os.environ['APPDATA'], 'Garmin', 'ConnectIQ', 'Sdks')
+    else:
+        root = os.path.join(os.path.expanduser('~'), '.Garmin', 'ConnectIQ', 'Sdks')
     sdks = sorted(d for d in os.listdir(root) if d.startswith('connectiq-sdk-'))
     return os.path.join(root, sdks[-1])
 
 
+def monkeyc_of(sdk):
+    # Windows : bin\monkeyc.bat ; POSIX : bin/monkeyc (script shell). Le choix se
+    # fait par OS, pas par présence : les SDK Linux embarquent aussi un .bat.
+    if os.name == 'nt':
+        return os.path.join(sdk, 'bin', 'monkeyc.bat')
+    return os.path.join(sdk, 'bin', 'monkeyc')
+
+
+def scratch_dir():
+    # Windows : %TEMP%\opencode ; POSIX : /tmp/opencode
+    if os.name == 'nt':
+        base = os.path.join(os.environ['TEMP'], 'opencode')
+    else:
+        base = os.path.join('/tmp', 'opencode')
+    os.makedirs(base, exist_ok=True)
+    return base
+
+
 def main():
     sdk = default_sdk()
-    monkeyc = os.path.join(sdk, 'bin', 'monkeyc.bat')
+    monkeyc = monkeyc_of(sdk)
 
     with open(MANIFEST, encoding='utf-8') as fh:
         manifest = fh.read()
@@ -49,7 +71,7 @@ def main():
     try:
         fails = 0
         for device, want in [('edge1060', 'avec pont'), ('enduro', 'sans pont')]:
-            out = os.path.join(os.environ['TEMP'], 'opencode', 'noantx-check-%s.iq' % device)
+            out = os.path.join(scratch_dir(), 'noantx-check-%s.iq' % device)
             r = subprocess.run([monkeyc, '-d', device, '-f', TMP_JUNGLE, '-t', '-l', '2',
                                 '-y', 'developer_key.der', '-o', out],
                                capture_output=True, text=True, cwd=os.getcwd())
