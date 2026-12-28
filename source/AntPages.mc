@@ -691,7 +691,7 @@ function pumpDueTest(logger as Test.Logger) as Boolean {
 (:antx :test)
 function hbDueTest(logger as Test.Logger) as Boolean {
     // Valeur produit : 30 s (remise a 30 s au depouillement H19 §41, la question
-    // de la reception etant fermee). Le battement ne tourne que si le journal
+    // de la reception etant fermee). Le battement ne s'écrit que si le journal
     // existe (cf. docs/BUILD.md) : sans fichier, un released install n'ecrit rien.
     Test.assertEqualMessage(30000, $.HB_MS, "one heartbeat every 30 s (product value, H19 §41)");
     Test.assertEqualMessage(true, $.AntSchedule.hbDue(31000, 1000), "due after 30 s");

@@ -92,7 +92,7 @@ class EbikeData {
     //! Millisecondes depuis la dernière trame utile, horloge fournie par
     //! l'appelant (System.getTimer() au moment du dessin ou du pompage).
     //! Répond AGE_UNKNOWN quand rien n'a jamais été reçu — lastUpdate posé à 0
-    //! par initialize et par reset — ou quand now précède le tampon : le timer
+    //! par initialize — ou quand now précède le tampon : le timer
     //! boucle après ~24,8 j de marche, un tampon « devant nous » vient d'avant
     //! le rebouclage.  Jamais un âge négatif, jamais l'âge depuis l'an 0.
     public function ageMs(now as Number) as Number {

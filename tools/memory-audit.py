@@ -13,6 +13,7 @@ réserve doit aussi loger le VM et le tas de l'app (§44, mesuré ~11,8 ko sur u
 produit à 32 768 o). `tools/memory-gate.py` applique ce second seuil.
 
     python tools/memory-audit.py --out %TEMP%\\gate.csv
+    # POSIX : python tools/memory-audit.py --out /tmp/opencode/gate.csv
 
 Sortie : une ligne par produit, `produit,statut,taille,limite,note`, où statut
 est `ok`, `DEPASSE` ou `ECHEC-COMPILE`. ~15 min pour 139 produits : à lancer en

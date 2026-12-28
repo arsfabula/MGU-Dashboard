@@ -499,10 +499,11 @@ class EbikeDataField extends WatchUi.DataField {
     //! row may claim: the fit is capped by it, and the returned band never
     //! exceeds it, so what the layout reserves and what the draw re-fits can
     //! never disagree. The fit chosen here is STORED in the cell (:fit) and
-    //! reused by _drawCell: the same value+unit at the same width against a
-    //! taller-or-equal budget picks the same font (the band is maxH+labelH+8,
-    //! so every stored fit re-passes the draw-time check), and the VM stack is
-    //! shallow — one text-measurement ladder per cell per draw, not two.
+    //! reused by _drawCell: the fit stored at `budget` is still the tallest
+    //! font that fits the band — the band is capped by the budget and bounded
+    //! by maxH+labelH+8, so no taller font re-passes at draw time — and the
+    //! VM stack is shallow: one text-measurement ladder per cell per draw,
+    //! not two.
     private function _rowBandH(dc as Dc, cells as Array<Dictionary>, w as Number, showLabels as Boolean, budget as Number) as Number {
         var n = cells.size();
         if (n == 0 || budget <= 0) {
@@ -749,6 +750,8 @@ class EbikeDataField extends WatchUi.DataField {
         var label = cell[:label] as String;
         var value = cell[:value] as String;
         var unit = cell[:unit] as String;
+        // Posé par _rowBandH sur ces mêmes cellules : une ligne ne se dessine
+        // jamais sans avoir passé par là (garde h <= 0 dans _drawValueRow).
         var fit = cell[:fit] as Dictionary;
         var vf = fit[:valueFont] as FontType;
         var labelH = withLabel ? Graphics.getFontHeight(Graphics.FONT_XTINY) : 0;

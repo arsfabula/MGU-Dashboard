@@ -14,6 +14,8 @@ Deux données, pas d'opinion :
     python tools/memory-audit.py --bridge --out %TEMP%\\gate.csv   # la taille AVEC pont
     python tools/memory-gate.py --audit %TEMP%\\gate.csv --write
     python tools/memory-gate.py --audit %TEMP%\\gate.csv --check
+    # POSIX : meme commande avec --out /tmp/opencode/gate.csv (SDK sous
+    # ~/.Garmin/ConnectIQ/Sdks, detecte automatiquement)
 
 Le check est rouge si un produit à limite datafield <= 32 768 o est au manifeste :
 mesure §44, sur ces produits le VM consomme deja ~11 771 o de la reserve avant la

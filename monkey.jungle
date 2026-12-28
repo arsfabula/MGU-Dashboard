@@ -1,10 +1,9 @@
 project.manifest = manifest.xml
 
 # >>> memory-gate
-# genere le 2026-12-02 par tools/memory-gate.py — SDK connectiq-sdk-win-9.3.0-2026-10-20-95888f262, audit gate47-serial.csv
+# genere le 2026-12-28 par tools/memory-gate.py — SDK connectiq-sdk-lin-9.3.1-2026-12-07-7ab200325, audit gate-relecture.csv
 # Les produits ci-dessous sont MESURES trop grands pour leur limite memoire du type
 # d'app « datafield » (memory-audit.py) : le bloc ANT+ (:antx) est exclu de leur
 # compilation, la variante vide (source/AntBridgeNo.mc, :noantx) est exclue ailleurs.
-# attention, sans table dans ce SDK : edge1060
 base.excludeAnnotations = noantx
 # <<< memory-gate
