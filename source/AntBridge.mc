@@ -486,7 +486,7 @@ function advanceCumWattRevTest(logger as Test.Logger) as Boolean {
     // delta cumule / delta evenements doit rendre les watts exactement.
     // 200 W sur 60 000 milli-tours = 1 tour = +200.
     Test.assertEqualMessage(200, $.AntBridge.advanceCumWattRev(0, 200, 60000), "200 W x one turn = 200");
-    Test.assertEqualMessage(200, $.AntBridge.advanceCumWattRev(0, 200, 30000), "half a turn, half the watts-turn");
+    Test.assertEqualMessage(100, $.AntBridge.advanceCumWattRev(0, 200, 30000), "half a turn, half the watts-turn");
     Test.assertEqualMessage(100, $.AntBridge.advanceCumWattRev(100, null, 60000), "no watts, no advance");
     Test.assertEqualMessage(100, $.AntBridge.advanceCumWattRev(100, 200, 0), "no milli-turns, no advance");
     var wrapped = $.AntBridge.advanceCumWattRev(65500, 200, 60000);

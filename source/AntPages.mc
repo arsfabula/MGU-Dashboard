@@ -440,9 +440,9 @@ function bpProductPageTest(logger as Test.Logger) as Boolean {
     // The 32-bit serial is the channel's ANT-id: this is how the epix writes
     // device_info.serial_number = <device number> in the .FIT (measured with
     // 252 before the numbers were made unique, 2026-11-27). Depuis la phase F
-    // les deux canaux portent le même numéro, comme le système e-bike de
-    // référence (§16 du dossier) : ce test épingle la valeur, pas l'écart.
-    Test.assertEqualMessage(4661, p[4] + (p[5] << 8) + (p[6] << 16) + (p[7] << 24),
+    // les deux canaux portent le meme numero (NUMBER_BP = NUMBER_LEV, phase F
+    // §16) : ce test épingle la valeur courante, pas l'ecart.
+    Test.assertEqualMessage($.NUMBER_BP, p[4] + (p[5] << 8) + (p[6] << 16) + (p[7] << 24),
         "serial = device number, u32 little endian");
     return true;
 }
@@ -551,16 +551,16 @@ function productPageSerialTest(logger as Test.Logger) as Boolean {
     // Le second canal porte sa propre identite : sans le numero LEV dans cette
     // page, le .FIT nommerait le Bicycle Power deux fois et l'appareil LEV
     // resterait anonyme.
-    var p = $.AntPages.productPage(4661);
+    var p = $.AntPages.productPage($.NUMBER_BP);
     Test.assertEqualMessage(0x51, p[0], "product page for any channel");
-    Test.assertEqualMessage(4661, p[4] + (p[5] << 8) + (p[6] << 16) + (p[7] << 24),
+    Test.assertEqualMessage($.NUMBER_BP, p[4] + (p[5] << 8) + (p[6] << 16) + (p[7] << 24),
         "serial follows the channel's device number");
     // Le numero de canal est pose en petit boutien sur 32 bits : byte 4 = octet
     // de poids faible. Epingler l'octet, pas seulement la valeur : c'est la
     // seule facon de voir une inversion de boutien, et les deux canaux portent
     // maintenant le même nombre (phase F), donc leur difference de byte 4 ne
-    // suffit plus a la reveler.
-    Test.assertEqualMessage(0x35, $.AntPages.bpProductPage()[4], "the BP page carries the BP number, low byte first");
+    // suffit plus a la reveler. 5101 = 0x13ED, poids faible 0xED.
+    Test.assertEqualMessage(0xED, $.AntPages.bpProductPage()[4], "the BP page carries the BP number, low byte first");
     return true;
 }
 
@@ -690,14 +690,12 @@ function pumpDueTest(logger as Test.Logger) as Boolean {
 
 (:antx :test)
 function hbDueTest(logger as Test.Logger) as Boolean {
-    // Le battement de journalisation temporaire (monture d'instrumentation,
-    // retiree apres la campagne) : une ligne toute les 10 s depuis la campagne
-    // de reception, pas a chaque battement - le journal de l'appareil tourne a
-    // ~5 ko, et 10 s est ce qui donne assez de points pour lire une sortie de
-    // 4 minutes contre le .FIT d'une montre qui enregistre a 1 Hz.
-    Test.assertEqualMessage(20000, $.HB_MS, "one heartbeat every 20 s (bench H12b: a 2.5 min run must fit the 5 KB journal)");
-    Test.assertEqualMessage(true, $.AntSchedule.hbDue(11000, 1000), "due after 10 s");
-    Test.assertEqualMessage(false, $.AntSchedule.hbDue(10999, 1000), "not a millisecond early");
+    // Valeur produit : 30 s (remise a 30 s au depouillement H19 §41, la question
+    // de la reception etant fermee). Le battement ne tourne que si le journal
+    // existe (cf. docs/BUILD.md) : sans fichier, un released install n'ecrit rien.
+    Test.assertEqualMessage(30000, $.HB_MS, "one heartbeat every 30 s (product value, H19 §41)");
+    Test.assertEqualMessage(true, $.AntSchedule.hbDue(31000, 1000), "due after 30 s");
+    Test.assertEqualMessage(false, $.AntSchedule.hbDue(30999, 1000), "not a millisecond early");
     Test.assertEqualMessage(true, $.AntSchedule.hbDue(100, 5000), "timer wrap is due, never a negative wait");
     return true;
 }
