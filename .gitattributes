@@ -1,0 +1,14 @@
+# Le depot a ete cree sous Windows : le checkout y laissait du CRLF et chaque
+# fichier apparissait « modifie » sans changement de contenu (git diff -w vide
+# sur 28 fichiers). Tout le texte est normalise en LF dans le depot ET dans
+# l'arbre de travail, pour que git diff ne montre que le vrai code.
+* text=auto eol=lf
+
+# Binaires : les octets ne sont jamais convertis.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.der binary
+*.iq binary
+*.prg binary
+*.jar binary
