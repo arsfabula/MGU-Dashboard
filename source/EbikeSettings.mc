@@ -1,7 +1,6 @@
 import Toybox.Application;
 import Toybox.Graphics;
 import Toybox.Lang;
-import Toybox.System;
 import Toybox.WatchUi;
 
 //! The app settings menu, shown directly when the user opens the

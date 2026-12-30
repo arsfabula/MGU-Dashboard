@@ -58,13 +58,10 @@ class DemoManager {
         model.setPower(power);
         model.cadenceRpm = cadence;
         model.assistMode = assistMode;
-        //! Banc H7 (docs/HANDOFF-ANT-BRIDGE.md §24) : reproduire l'ÉTAT du
-        //! modèle tel que le FD6D le laisse — assist jamais posée (la page 3
-        //! porte alors 0) et puissance moteur à 0 — avec la puissance sinus
-        //! connue du banc H5, fidèle. Si la montre retombe à ~0,25x, le
-        //! déclencheur est là et le correctif de production est désigné.
-        //! Au dépouillement : rétablir assistance et moteur simulés.
-        model.assistPercent = null;
+        //! Assistance simulée comme le FD6D la pose : % RX2[9] proportionnel
+        //! au mode RX7 (19 % par niveau, 0..76 % observés). La puissance
+        //! moteur reste à 0 : état de banc H7, hors de ce correctif.
+        model.assistPercent = assistMode * 19;
         model.motorPowerW = 0;
         model.batterySoc = _soc.toNumber();
         model.rangeKm = range;

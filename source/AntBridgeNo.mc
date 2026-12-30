@@ -1,10 +1,15 @@
-//! AntBridge sans pont : la variante compilée pour les produits dont la limite
-//! mémoire du type « datafield » est 32 768 o (22 produits, liste générée par
-//! tools/memory-gate.py dans monkey.jungle).  Le bloc ANT+ — pont, canaux,
-//! pages, journal — est exclu de la compilation par l'annotation `(:antx)` ;
-//! cette classe porte le même nom et exactement la surface que les appelants
-//! utilisent (EbikeField, BleManager), donc rien d'autre ne change de code.
-//! isSupported() est ce qui permet de ne pas proposer un réglage sans effet.
+//! AntBridge sans pont : assurance pour les produits dont la limite mémoire
+//! du type « datafield » est 32 768 o.  À l'audit du 2026-12-28, aucun produit
+//! du manifeste n'est assez grand pour exclure le bloc ANT+ : monkey.jungle ne
+//! porte que `base.excludeAnnotations = noantx`, sans exclusion `:antx` par
+//! produit.  La variante reste compilée et testée par
+//! tools/ant-variant-compile-check.py (manifest/jungle jetables remettant
+//! enduro et fr55 à 32 768 o), sinon ce serait du code mort non vérifié.
+//! Le bloc ANT+ — pont, canaux, pages, journal — est exclu de la compilation
+//! par l'annotation `(:antx)` ; cette classe porte le même nom et exactement
+//! la surface que les appelants utilisent (EbikeField, BleManager), donc rien
+//! d'autre ne change de code.  isSupported() est ce qui permet de ne pas
+//! proposer un réglage sans effet.
 import Toybox.Lang;
 
 (:noantx) class AntBridge {

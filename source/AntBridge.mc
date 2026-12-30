@@ -242,6 +242,18 @@ import Toybox.Test;
         return value;
     }
 
+    //! Travel mode LEV (Table 5-4 : 000 = assist off, 001..110 = assist 1..6)
+    //! dérivé du mode RX7 (`assistMode`), pas du % RX2 : le % dit l'intensité,
+    //! le mode dit le niveau. Absent ou périmé = 0 (assist coupée) ; borné à 6,
+    //! 111 n'est pas une valeur de la table.
+    public static function travelModeFor(mode as Number?, fresh as Boolean) as Number {
+        var m = gate(mode, fresh);
+        if (m == null || m < 0) {
+            return 0;
+        }
+        return m > 6 ? 6 : m;
+    }
+
     //! Banc H8 (§25) : la puissance émise est TENUE, rafraîchie au plus tous
     //! les $.EMIT_AVG_MS. Pure et en tableau pour être testable : rend
     //! [valeur tenue, horodatage de son dernier rafraîchissement].
@@ -358,13 +370,13 @@ import Toybox.Test;
             //! Mapping modèle -> pages LEV (tables : docs/ANT-PROFILES.md §3).
             //! Vitesse en 0,1 km/h, odomètre en 0,01 km, le reste en valeurs
             //! entières telles quelles ; périmé ou absent = null, et la table
-            //! choisit 0 ou 0xFF.  travel mode (Table 5-4) : 000 = assist
-            //! coupée, l'assistance mesurée > 0 vaut le niveau 3.
+            //! choisit 0 ou 0xFF.  travel mode (Table 5-4) : dérivé du mode
+            //! RX7 (`assistMode`), pas du % RX2 — voir travelModeFor.
             var fresh = isFresh();
             var sv = $.AntBridge.gate(_model.speedKmh, fresh);
             var dkm = sv == null ? null : (sv * 10).toNumber();
             var ap = $.AntBridge.gate(_model.assistPercent, fresh);
-            var mode = ap != null && ap > 0 ? 3 : 0;
+            var mode = $.AntBridge.travelModeFor(_model.assistMode, fresh);
             if (lpage == 1) {
                 ch.send($.AntPages.levSpeedSystem1Page(mode, dkm));
             } else if (lpage == 2) {
@@ -432,6 +444,22 @@ function gateTest(logger as Test.Logger) as Boolean {
     // comparaison directe est le bon test ici de toute façon.
     Test.assertEqualMessage(true, $.AntBridge.gate(60, false) == null, "stale value is dropped to null");
     Test.assertEqualMessage(true, $.AntBridge.gate(null, true) == null, "null stays null either way");
+    return true;
+}
+
+(:antx :test)
+function travelModeForTest(logger as Test.Logger) as Boolean {
+    // Travel mode LEV (Table 5-4) = mode RX7, borné 0..6 : avant, il était
+    // dérivé du % RX2 (3 ou 0) et restait figé à 000 sur vélo réel.
+    Test.assertEqualMessage(0, $.AntBridge.travelModeFor(0, true), "mode 0 = assist off");
+    Test.assertEqualMessage(1, $.AntBridge.travelModeFor(1, true), "mode 1 passes through");
+    Test.assertEqualMessage(3, $.AntBridge.travelModeFor(3, true), "mode 3 passes through");
+    Test.assertEqualMessage(4, $.AntBridge.travelModeFor(4, true), "demo mode 4 passes through");
+    Test.assertEqualMessage(6, $.AntBridge.travelModeFor(6, true), "top of the table");
+    Test.assertEqualMessage(6, $.AntBridge.travelModeFor(7, true), "111 is not a table value: clamped to 6");
+    Test.assertEqualMessage(0, $.AntBridge.travelModeFor(-1, true), "negative clamps to off");
+    Test.assertEqualMessage(0, $.AntBridge.travelModeFor(null, true), "never received = off");
+    Test.assertEqualMessage(0, $.AntBridge.travelModeFor(3, false), "stale mode = off");
     return true;
 }
 

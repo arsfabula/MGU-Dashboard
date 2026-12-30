@@ -1,7 +1,6 @@
 import Toybox.Activity;
 import Toybox.Application;
 import Toybox.Lang;
-import Toybox.System;
 import Toybox.Test;
 import Toybox.UserProfile;
 

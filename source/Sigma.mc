@@ -1,4 +1,5 @@
 import Toybox.Lang;
+import Toybox.Test;
 
 //! Decoder for the Sigma frames broadcast by the bike's 0000fd6d service
 //! (lib com.sitael.SERIAL_SIGMA_EBIKE_Lib). Each FD6D characteristic
@@ -28,7 +29,8 @@ class Sigma {
     //! SIGMA_LIVE_MOTOR_INFORMATION (10 bytes, RX2, observed): [0:2]
     //! MotorPower u16 W, [2:4] MotorTorque u16 Nm, [4:6] MotorCurrent u16,
     //! [6:8] MotorVoltage u16, [8] MotorTemperature u8, [9] MotorAssistance u8 %.
-    //! Only MotorPower is injected into the model (motorPowerW); the rest is
+    //! MotorPower and MotorAssistance are injected into the model
+    //! (motorPowerW, assistPercent — the LEV page 3 % Assist); the rest is
     //! visible in the raw RX2 hex log. On the bike seen so far Current/Voltage
     //! read 0xFFFF (not available) and [9] is a 0..76 % (NOT the RX7 mode).
     public function parseMotor(d as ByteArray, model as EbikeData) as Void {
@@ -36,6 +38,7 @@ class Sigma {
             return;
         }
         model.motorPowerW = _u16(d, 0);
+        model.assistPercent = d[9];
     }
 
     //! SIGMA_BIKE_ASSISTANCE (2 bytes, RX7, observed): [0] AssistMode u8,
@@ -67,4 +70,23 @@ class Sigma {
     private function _u16(d as ByteArray, i as Number) as Number {
         return (d[i + 1] << 8) | d[i];
     }
+}
+
+(:test)
+function parseMotorInjectsAssistancePercentTest(logger as Test.Logger) as Boolean {
+    // RX2 [9] est le % d'assistance LEV page 3 : sans injection, assistPercent
+    // restait null sur vélo réel et la page partait à 0 (docs/ANT-PROFILES.md §6.1).
+    var d = new ByteArray();
+    d.addAll([100, 0, 0, 0, 0, 0, 0, 0, 0, 42]); // [0:2] 100 W, [9] 42 %
+    var model = new EbikeData();
+    new Sigma().parseMotor(d, model);
+    Test.assertEqualMessage(100, model.motorPowerW, "RX2 [0:2] motor power still injected");
+    Test.assertEqualMessage(42, model.assistPercent, "RX2 [9] assistance percent injected");
+    // Trame courte : rien n'est posé, la garde taille protège le modèle.
+    var short = new ByteArray();
+    short.addAll([100, 0, 0, 0, 0, 0, 0, 0, 0]);
+    var untouched = new EbikeData();
+    new Sigma().parseMotor(short, untouched);
+    Test.assertEqualMessage(true, untouched.assistPercent == null, "short frame leaves assistPercent untouched");
+    return true;
 }

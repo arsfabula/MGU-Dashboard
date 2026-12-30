@@ -196,21 +196,24 @@ courant, tension, capacité (non injectées) ; RX7 *ASSISTANCE* — mode d'assis
 | Autonomie restante | non | **oui** (page 2, 1,5 octet /1 km) | oui | oui — Edge « champ 117 » = 69…74 pendant que nous émettions 68…75 (§50) |
 | SOC batterie | non | **oui** (page 3, bits 6‑0) | oui | oui — Edge « champ 118 » = 79…80 (§50) |
 | **Puissance moteur** | non | **non** — seul le ratio % Assist | non, **et impossible en natif** avec ces deux profils | atteignable **uniquement** par FitContributor — prouvé §52 (10…540 W). C'est l'argument P4. |
-| Mode d'assistance (RX7) | non | **oui** (travel mode, Tables 5‑2/5‑4) | **non — jamais** (voir §6.1) | — |
-| % assistance (RX2[9]) | non | **oui** (page 3, ratio `Motor/(Motor+User)`, `lev.txt:1126`) | **non — jamais** (voir §6.1) | — |
+| Mode d'assistance (RX7) | non | **oui** (travel mode, Tables 5‑2/5‑4) | oui — `travelModeFor` (borné 0..6) depuis le correctif §6.1 | — |
+| % assistance (RX2[9]) | non | **oui** (page 3, ratio `Motor/(Motor+User)`, `lev.txt:1126`) | oui — `Sigma.parseMotor` pose `assistPercent` depuis le correctif §6.1 | — |
 | Couple pédalier / moteur | 0x11/0x12 réservées aux capteurs couple — non applicables à un « power only » (§2) | non | non — **pas de place** dans les profils choisis | — |
 | Tension / courant / température batterie | 0x52 = tension *du capteur* | page 4 : cycles, Wh/km, tension /4 V ; page 1 : *état* de température seulement | non — et échelles de la source non validées | — |
 | Odomètre (km totaux) | non | **oui** (page 2, 3 octets /0,01 km) | émis **à 0** — le vélo ne donne que la distance de *sortie* (RX1) | — |
 | Distance de sortie | non | non | non — écran ; le `.FIT` du récepteur la tient du GPS | — |
 
-### 6.1 Le seul écart corrigible, écrit depuis longtemps
+### 6.1 Écart corrigé — assistance LEV émise
 
 Le vélo *dit* le mode (RX7) et le pourcentage (RX2[9]) ; la spec LEV *sait* les porter ;
-mais `AntBridge.sendNext` calcule le travel mode depuis `_model.assistPercent`, que rien ne
-pose sur un vélo réel (seul le démo y touche, et à null) : **travel mode figé à 000
+mais `AntBridge.sendNext` calculait le travel mode depuis `_model.assistPercent`, que rien ne
+posait sur un vélo réel (seul le démo y touchait, et à null) : **travel mode figé à 000
 « assist coupée » même quand le moteur aide, % Assist à 0** (HANDOFF §24 ligne ~1439 et §31).
-Le correctif est écrit au §24 : `model.assistPercent = d[9]` + travel mode dérivé du mode.
-Cousin technique de l'item 15 (démo) ; candidat 0.1.1.
+Correctif appliqué : `Sigma.parseMotor` pose `model.assistPercent = d[9]` (RX2), et
+`AntBridge.travelModeFor` dérive le travel mode du mode RX7 `assistMode` (borné 0..6,
+Table 5-4), plus du %. La démo simule le % à 19 % par niveau. Verrouillé par
+`parseMotorInjectsAssistancePercentTest` et `travelModeForTest`. La distance RX1
+(distance de *sortie*) reste non décodée : elle n'est pas l'odomètre total de la page 2.
 
 ### 6.2 Note d'identité — un point où le produit a délibérément dévié de §4
 

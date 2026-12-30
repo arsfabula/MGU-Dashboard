@@ -3,6 +3,7 @@ import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
 import Toybox.System;
+import Toybox.Test;
 import Toybox.WatchUi;
 
 class EbikeDataField extends WatchUi.DataField {
@@ -220,7 +221,13 @@ class EbikeDataField extends WatchUi.DataField {
             return;
         }
 
-        _drawMetrics(dc, model, safe, fg);
+        // Layout first, then four sequential draws: the layout frame
+        // returns before any draw enters, keeping the VM stack shallow.
+        var L = _layoutMetrics(dc, model, safe);
+        _drawPowerGauge(dc, L[:power] as Number?, safe, L[:y] as Number, L[:gaugeH] as Number, L[:ftp] as Number, fg, L[:drawLabels] as Boolean, L[:gfit] as Dictionary);
+        _drawValueRow(dc, L[:row2] as Array<Dictionary>, L[:x] as Number, L[:yRow2] as Number, L[:w] as Number, L[:row2H] as Number, L[:drawLabels] as Boolean);
+        _drawValueRow(dc, L[:row3] as Array<Dictionary>, L[:x] as Number, L[:yRow3] as Number, L[:w] as Number, L[:row3H] as Number, L[:drawLabels] as Boolean);
+        _drawTitle(dc, model, safe, L[:x] as Number, L[:w] as Number, L[:yTitle] as Number, L[:titleH] as Number);
     }
 
     //! Ecran de recherche/attente : le logo MGU Dashboard, et la barre orange
@@ -328,6 +335,68 @@ class EbikeDataField extends WatchUi.DataField {
         return v;
     }
 
+    //! Pure layout decision for the power gauge, relative to the safe rect:
+    //! no Dc, no font metrics beyond the XTINY height passed in.  Tiers are
+    //! legibility units (multiples of FONT_XTINY), not fixed pixels, so a
+    //! minuscule watch field gets the small-field regime instead of a
+    //! 200 px gauge starved of rows.  `flat` is ry/rx: < 1 flattens a wide,
+    //! short field; tall fields keep a circle (cap depth scales with rx).
+    public static function gaugePlan(w as Number, h as Number, hXtiny as Number) as Dictionary {
+        var minDim = w < h ? w : h;
+        var maxDim = w < h ? h : w;
+        if (minDim < 1) {
+            minDim = 1;
+        }
+        var pen = minDim / 32;
+        if (pen < 6) {
+            pen = 6;
+        }
+        if (pen > 21) {
+            pen = 21;
+        }
+        var tier = 0;
+        if (hXtiny > 0) {
+            if (minDim >= hXtiny * 9) {
+                tier = 2;
+            } else if (minDim >= hXtiny * 5) {
+                tier = 1;
+            }
+        }
+        var share = 0.28;
+        if (tier == 1) {
+            share = 0.35;
+        } else if (tier == 2) {
+            share = 0.42;
+        }
+        var flat = 1.0;
+        if (w > h) {
+            flat = minDim.toFloat() / maxDim.toFloat();
+            if (flat < 0.45) {
+                flat = 0.45;
+            }
+            if (flat > 1.0) {
+                flat = 1.0;
+            }
+        }
+        var theta = 60.0;
+        if (h > w) {
+            var rxEst = w / 2 - pen / 2;
+            if (rxEst > 0) {
+                var cosNeed = 1.0 - (0.35 * h) / rxEst.toFloat();
+                if (cosNeed > 0.5 && cosNeed < 1.0) {
+                    theta = Math.acos(cosNeed) * 180.0 / Math.PI;
+                    if (theta < 48.0) {
+                        theta = 48.0;
+                    }
+                    if (theta > 60.0) {
+                        theta = 60.0;
+                    }
+                }
+            }
+        }
+        return {:tier => tier, :pen => pen, :theta => theta, :flat => flat, :gaugeShare => share};
+    }
+
     //! Title band is only drawn when the field is big enough to spare the space.
     private function _titleHeight(w as Number, h as Number) as Number {
         if (w < 120 || h < 70) {
@@ -362,7 +431,12 @@ class EbikeDataField extends WatchUi.DataField {
         return Graphics.FONT_XTINY;
     }
 
-    private function _drawMetrics(dc as Dc, model as EbikeData, safe as Dictionary, fg as ColorType) as Void {
+    //! Layout only, no drawing: returns everything the four sequential
+    //! draws need.  Drawing used to happen inside this frame, so the
+    //! call chain onUpdate -> _drawMetrics -> _drawPowerGauge ->
+    //! _gaugeHalfW exceeded the VM stack and crashed at entry of the
+    //! innermost frame.  This frame now returns before any draw enters.
+    private function _layoutMetrics(dc as Dc, model as EbikeData, safe as Dictionary) as Dictionary {
         var x = safe[:x] as Number;
         var y = safe[:y] as Number;
         var w = safe[:w] as Number;
@@ -379,90 +453,118 @@ class EbikeDataField extends WatchUi.DataField {
         var row2 = _collectRow2(model);
         var row3 = _collectRow3(model);
 
+        // Priority allocation, digits first: the gauge claims its share of
+        // the safe rect (and at least the power-number floor), then the
+        // rows share what is left.  Sacrifice order when the budget is
+        // exceeded: title, labels, row 3, gauge font (inside _fitValueFont),
+        // row 2.  The arc itself is never dropped: its pen has a 6 px floor
+        // in gaugePlan, and the gauge band keeps at least an XTINY value.
+        var hXtiny = Graphics.getFontHeight(Graphics.FONT_XTINY);
+        var plan = EbikeDataField.gaugePlan(w, h, hXtiny);
+        var drawLabels = showLabels;
+        var floorFont = (plan[:tier] as Number) == 0 ? Graphics.FONT_LARGE : Graphics.FONT_NUMBER_MEDIUM;
+        var floorH = Graphics.getFontHeight(floorFont) + (drawLabels ? hXtiny + 2 : 0) + 6;
         var titleH = _titleHeight(w, h);
-        var minG = _minGaugeH(w, h, showLabels);
-        // The rows claim their natural height first: each cell fits the
-        // tallest font that fits ITS OWN width (w / n), so the size already
-        // adapts to how many metrics are enabled, and the fit is no longer
-        // capped by a fixed band budget. Only a gauge squeezed under minG
-        // pushes the rows down, and then each one is re-fitted at the height
-        // it actually gets so the drawn font is always the one reserved.
-        var row2H = _rowBandH(dc, row2, w, showLabels, h);
-        var row3H = _rowBandH(dc, row3, w, showLabels, h);
-        var avail = h - titleH - minG;
+        var gaugeH = (h * (plan[:gaugeShare] as Float)).toNumber();
+        if (gaugeH < floorH) {
+            gaugeH = floorH;
+        }
+        var row2Min = row2.size() > 0 ? hXtiny + 8 : 0;
+        var maxGauge = h - titleH - row2Min;
+        if (gaugeH > maxGauge) {
+            gaugeH = maxGauge;
+        }
+        if (gaugeH < hXtiny + 6) {
+            titleH = 0;
+            gaugeH = h - row2Min;
+            if (gaugeH < hXtiny + 6) {
+                gaugeH = hXtiny + 6;
+                if (gaugeH > h) {
+                    gaugeH = h;
+                }
+            }
+        }
+        var avail = h - titleH - gaugeH;
         if (avail < 0) {
+            gaugeH = h - titleH;
             avail = 0;
         }
-        if (row2H + row3H > avail) {
-            var share2 = (avail * row2H) / (row2H + row3H);
-            row2H = _rowBandH(dc, row2, w, showLabels, share2);
-            row3H = _rowBandH(dc, row3, w, showLabels, avail - share2);
+
+        var row2H = 0;
+        var row3H = 0;
+        if (avail > 0 && (row2.size() > 0 || row3.size() > 0)) {
+            row2H = _rowBandH(dc, row2, w, drawLabels, avail);
+            row3H = _rowBandH(dc, row3, w, drawLabels, avail);
+            if (row2H + row3H > avail && drawLabels) {
+                drawLabels = false;
+                row2H = _rowBandH(dc, row2, w, drawLabels, avail);
+                row3H = _rowBandH(dc, row3, w, drawLabels, avail);
+            }
+            if (row2H + row3H > avail) {
+                row2H = _rowBandH(dc, row2, w, drawLabels, avail);
+                row3H = 0;
+            }
         }
 
-        // The gauge always keeps its spot; sacrifice the title first, then the
-        // last row, so the power arc never has to shrink below legibility.
-        var gaugeH = h - titleH - row2H - row3H;
-        if (gaugeH < minG) {
-            titleH = 0;
-            gaugeH = h - row2H - row3H;
-        }
-        if (gaugeH < minG) {
-            row3H = 0;
-            gaugeH = h - row2H;
-        }
-
-        var yTitle = y + h - titleH;
-        var yRow3 = yTitle - row3H;
-        var yRow2 = yRow3 - row2H;
+        var yRow2 = y + gaugeH;
+        var yRow3 = yRow2 + row2H;
+        var yTitle = yRow3 + row3H;
 
         var power = _drawStale ? null : model.powerW3s;
 
-        // The gauge is anchored to the whole screen (it rides the upper
-        // contour), so it gets the absolute band from the field top to row 2.
+        // The gauge lives inside the safe rect, from its top to row 2.
         // NB: the value fit is computed here, not inside the gauge: invoking a
-        // class method from that 8-arg drawing frame crashes the simulator VM.
-        var gfit = _fitValueFont(dc, _fmt0(power), WatchUi.loadResource(Rez.Strings.W) + " 3s", w, yRow2 - y, showLabels);
+        // class method from that drawing frame crashes the simulator VM, so
+        // the plan rides along in `fit`.
+        var gfit = _fitValueFont(dc, _fmt0(power), WatchUi.loadResource(Rez.Strings.W) + " 3s", w, gaugeH, drawLabels);
         gfit[:value] = _fmt0(power);
-        _drawPowerGauge(dc, power, safe, y, yRow2 - y, ftp, fg, showLabels, gfit);
-        _drawValueRow(dc, row2, x, yRow2, w, row2H, showLabels);
-        _drawValueRow(dc, row3, x, yRow3, w, row3H, showLabels);
-
-        if (titleH > 0) {
-            // The title is a narrow, centered strip, so it can sit lower than
-            // the rows: push it down into the round bottom arc (the wide rows
-            // must stay in the safe rect because they would clip there).
-            var fh = dc.getHeight();
-            var titleY = yTitle;
-            var lowY = fh - titleH - 2;
-            if (lowY > titleY) {
-                titleY = lowY;
-            }
-            // Width available at that height is the circle's chord, so a long
-            // bike name truncates instead of running off the glass.
-            var titleMaxW = w - 4;
-            if ((safe[:flags] as Number) != 0) {
-                var sr = (dc.getWidth() < fh ? dc.getWidth() : fh) / 2;
-                var dy = (titleY + titleH / 2) - fh / 2;
-                if (sr * sr > dy * dy) {
-                    var half = Math.sqrt((sr * sr - dy * dy).toFloat()).toNumber();
-                    if (half * 2 - 8 < titleMaxW) {
-                        titleMaxW = half * 2 - 8;
-                    }
-                }
-            }
-
-            var title = WatchUi.loadResource(Rez.Strings.Title);
-            if (EbikeConfig.isDemo()) {
-                title = WatchUi.loadResource(Rez.Strings.TitleDemo);
-            } else {
-                var bikeName = model.bikeName;
-                if (bikeName != null && bikeName.length() > 0) {
-                    title = _fitTitle(dc, bikeName, titleMaxW);
-                }
-            }
-            dc.drawText(x + w / 2, titleY + 1, Graphics.FONT_XTINY, title, Graphics.TEXT_JUSTIFY_CENTER);
-        }
+        gfit[:plan] = plan;
+        return {:x => x, :y => y, :w => w, :h => h, :ftp => ftp, :row2 => row2, :row3 => row3,
+                :row2H => row2H, :row3H => row3H, :yRow2 => yRow2, :yRow3 => yRow3,
+                :titleH => titleH, :yTitle => yTitle, :power => power, :drawLabels => drawLabels,
+                :gaugeH => gaugeH, :gfit => gfit};
     }
+
+    //! Title strip, drawn last (after the layout frame has returned).
+    private function _drawTitle(dc as Dc, model as EbikeData, safe as Dictionary, x as Number, w as Number, yTitle as Number, titleH as Number) as Void {
+        if (titleH <= 0) {
+            return;
+        }
+        // The title is a narrow, centered strip, so it can sit lower than
+        // the rows: push it down into the round bottom arc (the wide rows
+        // must stay in the safe rect because they would clip there).
+        var fh = dc.getHeight();
+        var titleY = yTitle;
+        var lowY = fh - titleH - 2;
+        if (lowY > titleY) {
+            titleY = lowY;
+        }
+        // Width available at that height is the circle's chord, so a long
+        // bike name truncates instead of running off the glass.
+        var titleMaxW = w - 4;
+        if ((safe[:flags] as Number) != 0) {
+            var sr = (dc.getWidth() < fh ? dc.getWidth() : fh) / 2;
+            var dy = (titleY + titleH / 2) - fh / 2;
+            if (sr * sr > dy * dy) {
+                var half = Math.sqrt((sr * sr - dy * dy).toFloat()).toNumber();
+                if (half * 2 - 8 < titleMaxW) {
+                    titleMaxW = half * 2 - 8;
+                }
+            }
+        }
+
+        var title = WatchUi.loadResource(Rez.Strings.Title);
+        if (EbikeConfig.isDemo()) {
+            title = WatchUi.loadResource(Rez.Strings.TitleDemo);
+        } else {
+            var bikeName = model.bikeName;
+            if (bikeName != null && bikeName.length() > 0) {
+                title = _fitTitle(dc, bikeName, titleMaxW);
+            }
+        }
+        dc.drawText(x + w / 2, titleY + 1, Graphics.FONT_XTINY, title, Graphics.TEXT_JUSTIFY_CENTER);
+    }
+
 
     //! Fixed companion band under the gauge: motor power / cadence / assist.
     //! Les valeurs passent par _fmt0, qui applique l'indicateur de fraîcheur
@@ -511,6 +613,7 @@ class EbikeDataField extends WatchUi.DataField {
         }
         var cellW = w / n;
         var maxH = 0;
+        var unitBelowH = 0;
         for (var i = 0; i < n; i++) {
             var c = cells[i] as Dictionary;
             var fit = _fitValueFont(dc, c[:value] as String, c[:unit] as String, cellW, budget, showLabels);
@@ -519,43 +622,20 @@ class EbikeDataField extends WatchUi.DataField {
             if (fh > maxH) {
                 maxH = fh;
             }
+            if (fit[:showUnitBelow] as Boolean) {
+                unitBelowH = Graphics.getFontHeight(Graphics.FONT_XTINY) + 1;
+            }
         }
         var labelH = showLabels ? Graphics.getFontHeight(Graphics.FONT_XTINY) + 2 : 0;
         // +8, not +2: _drawCell re-fits with availH = h - 6, so the band must
         // carry maxH + labelH + 6 or the tallest fitted font is rejected at
-        // draw time and every companion cell drops one size.
-        var band = maxH + labelH + 8;
+        // draw time and every companion cell drops one size.  A unit that
+        // moved under its value needs its own line too.
+        var band = maxH + labelH + unitBelowH + 8;
         if (band > budget) {
             band = budget;
         }
         return band;
-    }
-
-    //! Height the gauge band must keep: the cap arc's own depth at the lowest
-    //! theta it will ever use (55 deg) plus half the pen width and a margin.
-    //! Replaces a hard-coded minimum that ignored the screen size, so rows can
-    //! never grow into the space the arc needs to render whole.
-    //! It ALSO reserves the height the power number needs to render one size
-    //! above the plain-text fonts: the number is the point of the gauge, so it
-    //! must not be squeezed into FONT_LARGE just because the companion rows
-    //! claimed the screen first. The rows are fitted to what is left (their
-    //! budget `avail` already follows this floor), and the value fit still
-    //! degrades on its own if even this floor is not enough.
-    private function _minGaugeH(w as Number, h as Number, showLabels as Boolean) as Number {
-        var screenR = (w < h ? w : h) / 2;
-        var r = screenR - 10;
-        if (r < 30) {
-            r = 30;
-        }
-        var depth = (r * (1.0 - Math.cos(55.0 * Math.PI / 180.0))).toNumber();
-        var geom = depth + 16;
-        var labelH = showLabels ? Graphics.getFontHeight(Graphics.FONT_XTINY) + 2 : 0;
-        var need = Graphics.getFontHeight(Graphics.FONT_NUMBER_MEDIUM) + labelH + 6;
-        var cap = (h * 6) / 10;
-        if (need > cap) {
-            need = cap;
-        }
-        return geom > need ? geom : need;
     }
 
     //! Draws a companion row as n equal cells centered in [x, x+w].
@@ -575,72 +655,93 @@ class EbikeDataField extends WatchUi.DataField {
         }
     }
 
-    //! Radial power gauge riding the very top of the screen: a partial cap arc
-    //! concentric with the display circle whose outer stroke edge is flush with
-    //! the top of the screen (the crown IS the top of the visible circle, so
-    //! there is no safe.top clamp). The cap spans 10h..14h (theta 60): f = 0
-    //! (0 W) at a1 = 150 deg on the LEFT, f = 1 (2*FTP) at a0 = 30 deg on the
-    //! RIGHT, FTP at the zenith (SDK convention: 0 deg = east, 90 = top).
-    //! Seven EQUAL segments (each 2/7 FTP) read grey, light blue, light green,
-    //! yellow (FTP centered), orange, red, purple; the needle is a short radial
-    //! stub just inside the arc; the value (3 s average of the rider power, plus
-    //! an optional label and a small "3s" after the W) is tucked as high as it
-    //! can go inside the cap while still clearing the needle's sweep.
-    //! NB: this frame is big and the simulator VM stack is shallow, so NO user
-    //! class method may be invoked from here (not even _fmt0): the formatted
-    //! value and the font fit are both handed in through `fit`.
+    //! Power gauge: an elliptical cap arc inside the safe rect, flattened
+    //! (ry < rx) on wide, short fields.  The cap spans 10h..14h (theta from
+    //! gaugePlan): f = 0 (0 W) at a1 = 150 deg on the LEFT, f = 1 (2*FTP) at
+    //! a0 = 30 deg on the RIGHT, FTP at the zenith (SDK convention: 0 deg =
+    //! east, 90 = top).  Seven EQUAL segments (each 2/7 FTP) read grey, light
+    //! blue, light green, yellow (FTP centered), orange, red, purple; the
+    //! needle is a short stub just inside the arc; the value (3 s average of
+    //! the rider power, plus an optional label and a small "3s" after the W)
+    //! stays inside the cap, clearing the needle's sweep.
+    //! NB: this frame must stay LEAN: the VM stack is shallow, and the
+    //! monolithic version overflowed at entry (device crash, demo build).
+    //! Geometry is computed here once, packed in `g`, and the three sub-draws
+    //! are separate frames.  NO user class method may be invoked from any of
+    //! them: the formatted value, the font fit and the gaugePlan are all
+    //! handed in through `fit`.
     private function _drawPowerGauge(dc as Dc, power as Number?, safe as Dictionary, gaugeY as Number, gaugeH as Number, ftp as Number, fg as ColorType, showLabels as Boolean, fit as Dictionary) as Void {
-        var value = fit[:value] as String;
-        var wid = WatchUi.loadResource(Rez.Strings.W);
         var vf = fit[:valueFont] as FontType;
-        var showUnit = fit[:showUnit] as Boolean;
         var vh = Graphics.getFontHeight(vf);
         var labelH = showLabels ? Graphics.getFontHeight(Graphics.FONT_XTINY) + 2 : 0;
-        var uf = Graphics.FONT_XTINY;
-        var uw = dc.getTextWidthInPixels(wid, uf);
-        var sw = dc.getTextWidthInPixels("3s", uf);
-        var vw = dc.getTextWidthInPixels(value, vf);
-
-        // Arc circle = display circle. The arc is concentric with the screen,
-        // so its zenith IS the top of the visible circle: ride the very top
-        // edge, no inset. (Clamping the crown under safe.top pulled it down by
-        // the whole top inset and left exactly the dead space above the arc
-        // that was reported.)
-        var cx = (dc.getWidth() / 2).toNumber();
-        var scy = (dc.getHeight() / 2).toNumber();
-        var bw = 21;
-        var r = ((dc.getWidth() < dc.getHeight() ? dc.getWidth() : dc.getHeight()) / 2 - bw / 2).toNumber();
-        if (r < 30) {
-            r = 30;
+        var plan = fit[:plan] as Dictionary;
+        var bw = plan[:pen] as Number;
+        var theta = plan[:theta] as Float;
+        var flat = plan[:flat] as Float;
+        var safeW = safe[:w] as Number;
+        var cx = ((safe[:x] as Number) + safeW / 2).toNumber();
+        var rx = (safeW / 2 - bw / 2).toNumber();
+        if (rx < 15) {
+            rx = 15;
         }
+        var ry = (rx * flat).toNumber();
+        var maxRy = gaugeH - bw / 2;
+        if (maxRy < 12) {
+            maxRy = 12;
+        }
+        if (ry > maxRy) {
+            ry = maxRy;
+        }
+        if (ry < 12) {
+            ry = 12;
+        }
+        var cy = gaugeY + ry + bw / 2;
 
-        // Cap half-angle: 60 deg, i.e. the arc spans 10h..14h (a1 = 150 deg on
-        // the left down to a0 = 30 deg on the right). 60 is the default and the
-        // floor is 55, so a full 10h-14h cap is what actually renders; the
-        // shrink above is only a last-resort guard for a very short field.
-        var theta = 60.0;
-        var maxCos = 1.0 - (gaugeH - vh - labelH - 2).toFloat() / r.toFloat();
-        if (maxCos > -1.0 && maxCos < 1.0) {
-            var thetaLim = Math.acos(maxCos) * 180.0 / Math.PI;
-            if (theta > thetaLim) {
-                theta = thetaLim;
+        // Shrink theta only if the cap's depth would leave no room for the
+        // value block inside the gauge band.
+        var maxDepth = gaugeH - vh - labelH - 2;
+        if (maxDepth < 0) {
+            maxDepth = 0;
+        }
+        if (ry > 0) {
+            var maxCos = 1.0 - maxDepth.toFloat() / ry.toFloat();
+            if (maxCos > -1.0 && maxCos < 1.0) {
+                var thetaLim = Math.acos(maxCos) * 180.0 / Math.PI;
+                if (theta > thetaLim) {
+                    theta = thetaLim;
+                }
             }
         }
         if (theta > 64.0) {
             theta = 64.0;
         }
-        if (theta < 55.0) {
-            theta = 55.0;
+        if (theta < 40.0) {
+            theta = 40.0;
         }
 
-        // a1 = 90+theta (10h, low power, LEFT); the arc is drawn from a1 down
-        // to a0 = 90-theta (14h, high power, RIGHT) as f goes 0..1.
-        var a1 = 90.0 + theta;
-        var tRad = theta * Math.PI / 180.0;
+        var g = {:cx => cx, :cy => cy, :rx => rx, :ry => ry, :bw => bw, :theta => theta, :a1 => 90.0 + theta, :tRad => theta * Math.PI / 180.0};
+        _drawGaugeArc(dc, g);
+        if (power != null) {
+            _drawGaugeNeedle(dc, g, power, ftp, fg);
+        }
+        dc.setPenWidth(1);
+        // Sequential, never nested: each frame returns before the next
+        // is entered, so their locals never share the VM stack.
+        var halfW = _gaugeHalfW(dc, fit);
+        var valueTopY = _gaugeTopY(g, fit, gaugeY, gaugeH, showLabels, halfW);
+        _drawGaugeValueText(dc, g, fit, valueTopY, showLabels, fg);
+    }
 
-        // Equal-width ramp (each 2/7 FTP) so every segment is the same size:
-        // grey, light blue, light green, yellow (FTP centered), orange, red,
-        // purple. f runs 0..1 left->right, so LOW power is on the LEFT.
+    //! The seven zone segments of the cap.  drawArc is circular only, so a
+    //! flattened ellipse is sampled as 10 segments per zone.
+    private function _drawGaugeArc(dc as Dc, g as Dictionary) as Void {
+        var cx = g[:cx] as Number;
+        var cy = g[:cy] as Number;
+        var rx = g[:rx] as Number;
+        var ry = g[:ry] as Number;
+        var bw = g[:bw] as Number;
+        var theta = g[:theta] as Float;
+        var a1 = g[:a1] as Float;
         var zoneColors = [
             Graphics.COLOR_LT_GRAY,  // 0.00 .. 0.29
             Graphics.COLOR_BLUE,     // 0.29 .. 0.57
@@ -650,70 +751,157 @@ class EbikeDataField extends WatchUi.DataField {
             Graphics.COLOR_RED,      // 1.43 .. 1.71
             Graphics.COLOR_PURPLE    // 1.71 .. 2.00
         ];
+        var isCircle = ry == rx;
         for (var i = 0; i < zoneColors.size(); i++) {
             var fLo = i / 7.0;
             var fHi = (i + 1) / 7.0;
             dc.setColor(zoneColors[i] as ColorType, Graphics.COLOR_TRANSPARENT);
             dc.setPenWidth(bw);
-            dc.drawArc(cx, scy, r, Graphics.ARC_CLOCKWISE, (a1 - 2.0 * theta * fLo).toNumber(), (a1 - 2.0 * theta * fHi).toNumber());
-        }
-
-        // FTP tick removed on purpose: the green apex marks FTP±15 % and its
-        // center line is exactly FTP, so an extra tick just looks like a glitch.
-
-        // Partial needle: a short radial stub just inside the arc, at the
-        // current power, clamped at the gauge ends (0 and 2*FTP).  `power`
-        // arrives already gated by the caller: stale means no needle, exactly
-        // like the "--" drawn in its number slot.
-        if (power != null) {
-            var f = power.toFloat() / (2.0 * ftp);
-            if (f < 0.0) {
-                f = 0.0;
+            if (isCircle) {
+                dc.drawArc(cx, cy, rx, Graphics.ARC_CLOCKWISE, (a1 - 2.0 * theta * fLo).toNumber(), (a1 - 2.0 * theta * fHi).toNumber());
+            } else {
+                var steps = 10;
+                var angA = a1 - 2.0 * theta * fLo;
+                var angB = a1 - 2.0 * theta * fHi;
+                for (var s = 0; s < steps; s++) {
+                    var a0r = (angA + (angB - angA) * s / steps) * Math.PI / 180.0;
+                    var a1r = (angA + (angB - angA) * (s + 1) / steps) * Math.PI / 180.0;
+                    dc.drawLine(
+                        (cx + (rx * Math.cos(a0r)).toNumber()), (cy - (ry * Math.sin(a0r)).toNumber()),
+                        (cx + (rx * Math.cos(a1r)).toNumber()), (cy - (ry * Math.sin(a1r)).toNumber()));
+                }
             }
-            if (f > 1.0) {
-                f = 1.0;
-            }
-            var alpha = (a1 - 2.0 * theta * f) * Math.PI / 180.0;
-            var ri = (r - 29).toNumber();
-            var xi = (cx + (ri * Math.cos(alpha)).toNumber()).toNumber();
-            var yi = (scy - (ri * Math.sin(alpha)).toNumber()).toNumber();
-            ri = (r - 8).toNumber();
-            dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
-            dc.setPenWidth(6);
-            dc.drawLine(xi, yi, (cx + (ri * Math.cos(alpha)).toNumber()).toNumber(), (scy - (ri * Math.sin(alpha)).toNumber()).toNumber());
         }
-        dc.setPenWidth(1);
+    }
 
-        // Value (+ optional label) tucked HIGH inside the cap: as close to the arc
-        // as the needle's sweep allows. The needle lives at radius r-29..r-8, so
-        // the block's top corners have to stay inside r-29-8 or the needle
-        // would cut through the digits around the FTP zone.
-        var valCx = ((safe[:x] as Number) + (safe[:w] as Number) / 2).toNumber();
+    //! Partial needle: a short stub just inside the arc, at the current
+    //! power, clamped at the gauge ends (0 and 2*FTP).  `power` arrives
+    //! already gated by the caller: stale means no needle, exactly like
+    //! the "--" drawn in its number slot.
+    private function _drawGaugeNeedle(dc as Dc, g as Dictionary, power as Number, ftp as Number, fg as ColorType) as Void {
+        var cx = g[:cx] as Number;
+        var cy = g[:cy] as Number;
+        var rx = g[:rx] as Number;
+        var ry = g[:ry] as Number;
+        var bw = g[:bw] as Number;
+        var theta = g[:theta] as Float;
+        var a1 = g[:a1] as Float;
+        var f = power.toFloat() / (2.0 * ftp);
+        if (f < 0.0) {
+            f = 0.0;
+        }
+        if (f > 1.0) {
+            f = 1.0;
+        }
+        var alpha = (a1 - 2.0 * theta * f) * Math.PI / 180.0;
+        var kIn = (rx - bw - 8).toFloat() / rx.toFloat();
+        var kOut = (rx - bw / 2 - 2).toFloat() / rx.toFloat();
+        if (kIn < 0.2) {
+            kIn = 0.2;
+        }
+        if (kOut > 1.0) {
+            kOut = 1.0;
+        }
         dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
-        var topY = (scy - (r * Math.cos(tRad)).toNumber()).toNumber() + 1;
-        var halfW = (vw + (showUnit ? uw + 1 + sw : 0)) / 2 + 2;
-        var riseSq = (r - 37) * (r - 37) - halfW * halfW;
-        if (riseSq > 0 && scy - Math.sqrt(riseSq.toFloat()).toNumber() < topY) {
-            topY = scy - Math.sqrt(riseSq.toFloat()).toNumber();
+        dc.setPenWidth(6);
+        dc.drawLine(
+            (cx + (rx * kIn * Math.cos(alpha)).toNumber()), (cy - (ry * kIn * Math.sin(alpha)).toNumber()),
+            (cx + (rx * kOut * Math.cos(alpha)).toNumber()), (cy - (ry * kOut * Math.sin(alpha)).toNumber()));
+    }
+
+    //! Top Y of the gauge value block, inside the cap: as close to the arc
+    //! as the needle's sweep allows (top corners stay inside the inner
+    //! ellipse, clearance bw + 16 from the arc centre), clamped to the
+    //! gauge band.  Separate frame from the text draw so neither frame
+    //! carries both the geometry and the text measurements.
+    //! Half-width of the gauge value block (value plus unit, or the unit
+    //! line below it), in its own frame so _gaugeTopY stays lean.
+    private function _gaugeHalfW(dc as Dc, fit as Dictionary) as Number {
+        var value = fit[:value] as String;
+        var wid = WatchUi.loadResource(Rez.Strings.W);
+        var vf = fit[:valueFont] as FontType;
+        var showUnit = fit[:showUnit] as Boolean;
+        var showUnitBelow = fit[:showUnitBelow] as Boolean;
+        var vw = dc.getTextWidthInPixels(value, vf);
+        var halfW = vw / 2 + 2;
+        if (showUnit) {
+            var uw = dc.getTextWidthInPixels(wid, Graphics.FONT_XTINY);
+            var sw = dc.getTextWidthInPixels("3s", Graphics.FONT_XTINY);
+            halfW = (vw + uw + 1 + sw) / 2 + 2;
         }
-        if (topY < scy - r + bw / 2 + 4) {
-            topY = scy - r + bw / 2 + 4;
+        if (showUnitBelow) {
+            var ubw = dc.getTextWidthInPixels(wid + " 3s", Graphics.FONT_XTINY);
+            if (ubw / 2 + 2 > halfW) {
+                halfW = ubw / 2 + 2;
+            }
         }
+        return halfW;
+    }
+
+    //! Top Y of the gauge value block, inside the cap: as close to the arc
+    //! as the needle's sweep allows (top corners stay inside the inner
+    //! ellipse, clearance bw + 16 from the arc centre), clamped to the
+    //! gauge band.
+    private function _gaugeTopY(g as Dictionary, fit as Dictionary, gaugeY as Number, gaugeH as Number, showLabels as Boolean, halfW as Number) as Number {
+        var vf = fit[:valueFont] as FontType;
+        var showUnitBelow = fit[:showUnitBelow] as Boolean;
+        var vh = Graphics.getFontHeight(vf);
+        var labelH = showLabels ? Graphics.getFontHeight(Graphics.FONT_XTINY) + 2 : 0;
+        var cy = g[:cy] as Number;
+        var rx = g[:rx] as Number;
+        var ry = g[:ry] as Number;
+        var bw = g[:bw] as Number;
+        var tRad = g[:tRad] as Float;
+        var topY = cy - (ry * Math.cos(tRad)).toNumber() + 1;
+        var kInner = (rx - (bw + 16)).toFloat() / rx.toFloat();
+        var innerRx = rx * kInner;
+        if (kInner > 0.2 && halfW < innerRx) {
+            var ratio = halfW.toFloat() / innerRx;
+            var rise = ry * kInner * Math.sqrt(1.0 - ratio * ratio);
+            if (cy - rise.toNumber() < topY) {
+                topY = cy - rise.toNumber();
+            }
+        }
+        if (topY < gaugeY + bw / 2 + 4) {
+            topY = gaugeY + bw / 2 + 4;
+        }
+        var blockH = vh + (showUnitBelow ? Graphics.getFontHeight(Graphics.FONT_XTINY) + 1 : 0);
+        if (topY + labelH + blockH > gaugeY + gaugeH) {
+            topY = gaugeY + gaugeH - labelH - blockH;
+            if (topY < gaugeY) {
+                topY = gaugeY;
+            }
+        }
+        return topY;
+    }
+
+    //! Text of the gauge value block (label, value, unit inline or below).
+    private function _drawGaugeValueText(dc as Dc, g as Dictionary, fit as Dictionary, topY as Number, showLabels as Boolean, fg as ColorType) as Void {
+        var value = fit[:value] as String;
+        var wid = WatchUi.loadResource(Rez.Strings.W);
+        var vf = fit[:valueFont] as FontType;
+        var showUnit = fit[:showUnit] as Boolean;
+        var showUnitBelow = fit[:showUnitBelow] as Boolean;
+        var vh = Graphics.getFontHeight(vf);
+        var labelH = showLabels ? Graphics.getFontHeight(Graphics.FONT_XTINY) + 2 : 0;
+        var vw = dc.getTextWidthInPixels(value, vf);
+        var cx = g[:cx] as Number;
+        dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
         if (showLabels) {
-            dc.drawText(valCx, topY, Graphics.FONT_XTINY, WatchUi.loadResource(Rez.Strings.Power), Graphics.TEXT_JUSTIFY_CENTER);
+            dc.drawText(cx, topY, Graphics.FONT_XTINY, WatchUi.loadResource(Rez.Strings.Power), Graphics.TEXT_JUSTIFY_CENTER);
             topY += labelH;
         }
-        if (topY + vh > gaugeY + gaugeH) {
-            topY = gaugeY + gaugeH - vh;
-        }
         if (showUnit) {
-            var vx = valCx - (vw + uw + sw + 2) / 2;
-            var uy = topY + vh - Graphics.getFontHeight(uf);
+            var vx = cx - (vw + dc.getTextWidthInPixels(wid, Graphics.FONT_XTINY) + dc.getTextWidthInPixels("3s", Graphics.FONT_XTINY) + 2) / 2;
+            var uy = topY + vh - Graphics.getFontHeight(Graphics.FONT_XTINY);
             dc.drawText(vx + vw / 2, topY, vf, value, Graphics.TEXT_JUSTIFY_CENTER);
-            dc.drawText(vx + vw + 1, uy, uf, wid, Graphics.TEXT_JUSTIFY_LEFT);
-            dc.drawText(vx + vw + 1 + uw + 1, uy, uf, "3s", Graphics.TEXT_JUSTIFY_LEFT);
+            dc.drawText(vx + vw + 1, uy, Graphics.FONT_XTINY, wid, Graphics.TEXT_JUSTIFY_LEFT);
+            dc.drawText(vx + vw + 1 + dc.getTextWidthInPixels(wid, Graphics.FONT_XTINY) + 1, uy, Graphics.FONT_XTINY, "3s", Graphics.TEXT_JUSTIFY_LEFT);
         } else {
-            dc.drawText(valCx, topY, vf, value, Graphics.TEXT_JUSTIFY_CENTER);
+            dc.drawText(cx, topY, vf, value, Graphics.TEXT_JUSTIFY_CENTER);
+            if (showUnitBelow) {
+                dc.drawText(cx, topY + vh + 1, Graphics.FONT_XTINY, wid + " 3s", Graphics.TEXT_JUSTIFY_CENTER);
+            }
         }
     }
 
@@ -742,7 +930,17 @@ class EbikeDataField extends WatchUi.DataField {
             }
         }
         var showUnit = unit.length() > 0 && dc.getTextWidthInPixels(value, chosen) + 1 + uw <= availW;
-        return {:valueFont => chosen, :showUnit => showUnit};
+        // Units outrank labels (and the value font steps down first, via the
+        // ladder above).  If the unit still does not fit inline at the floor
+        // font, it goes under the value instead of disappearing.
+        var showUnitBelow = false;
+        if (!showUnit && unit.length() > 0 && dc.getTextWidthInPixels(value, chosen) <= availW && uw <= availW) {
+            var unitH = Graphics.getFontHeight(Graphics.FONT_XTINY);
+            if (Graphics.getFontHeight(chosen) + labelH + unitH + 1 <= availH) {
+                showUnitBelow = true;
+            }
+        }
+        return {:valueFont => chosen, :showUnit => showUnit, :showUnitBelow => showUnitBelow};
     }
 
     private function _drawCell(dc as Dc, x as Number, y as Number, w as Number, h as Number, cell as Dictionary, showLabels as Boolean) as Void {
@@ -762,11 +960,16 @@ class EbikeDataField extends WatchUi.DataField {
             labelH = 0;
         }
         var showUnit = fit[:showUnit] as Boolean;
+        var unitBelow = fit[:showUnitBelow] as Boolean;
+        var unitH = Graphics.getFontHeight(Graphics.FONT_XTINY);
+        if (unitBelow && Graphics.getFontHeight(vf) + labelH + unitH + 1 > h - 6) {
+            unitBelow = false;
+        }
 
         // NB: kept deliberately lean - this frame sits under onUpdate +
         // _drawMetrics + _drawValueRow, and the VM stack is shallow.
         var gap = withLabel ? 2 : 0;
-        var top = y + (h - Graphics.getFontHeight(vf) - labelH - gap) / 2;
+        var top = y + (h - Graphics.getFontHeight(vf) - labelH - gap - (unitBelow ? unitH + 1 : 0)) / 2;
         var valueY = top + labelH + gap;
         var cx = x + w / 2;
         var vw = dc.getTextWidthInPixels(value, vf);
@@ -774,9 +977,12 @@ class EbikeDataField extends WatchUi.DataField {
         if (showUnit) {
             var vx = cx - (vw + 1 + dc.getTextWidthInPixels(unit, Graphics.FONT_XTINY)) / 2;
             dc.drawText(vx + vw / 2, valueY, vf, value, Graphics.TEXT_JUSTIFY_CENTER);
-            dc.drawText(vx + vw + 1, valueY + Graphics.getFontHeight(vf) - Graphics.getFontHeight(Graphics.FONT_XTINY), Graphics.FONT_XTINY, unit, Graphics.TEXT_JUSTIFY_LEFT);
+            dc.drawText(vx + vw + 1, valueY + Graphics.getFontHeight(vf) - unitH, Graphics.FONT_XTINY, unit, Graphics.TEXT_JUSTIFY_LEFT);
         } else {
             dc.drawText(cx, valueY, vf, value, Graphics.TEXT_JUSTIFY_CENTER);
+            if (unitBelow) {
+                dc.drawText(cx, valueY + Graphics.getFontHeight(vf) + 1, Graphics.FONT_XTINY, unit, Graphics.TEXT_JUSTIFY_CENTER);
+            }
         }
         if (withLabel) {
             dc.drawText(cx, top, Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_CENTER);
@@ -794,6 +1000,35 @@ class EbikeDataField extends WatchUi.DataField {
         }
         return v.toString();
     }
+}
+
+(:test)
+function gaugePlanTest(logger as Test.Logger) as Boolean {
+    // hXtiny = 20 px throughout: tiers are legibility units, not pixels.
+    var big = $.EbikeDataField.gaugePlan(720, 720, 20);
+    Test.assertEqualMessage(2, big[:tier], "large square field is the grand tier");
+    Test.assertEqualMessage(21, big[:pen], "pen capped at 21 on a large field");
+    Test.assertEqualMessage(1.0, big[:flat], "square field keeps a circle");
+    Test.assertEqualMessage(0.42, big[:gaugeShare], "grand tier gauge share");
+    Test.assertEqualMessage(60.0, big[:theta], "full 10h..14h cap on a square field");
+
+    var wide = $.EbikeDataField.gaugePlan(480, 240, 20);
+    Test.assertEqualMessage(7, wide[:pen], "pen scales with the short side");
+    Test.assertEqualMessage(0.5, wide[:flat], "wide field flattens the arc");
+    Test.assertEqualMessage(60.0, wide[:theta], "flattening comes from ry, not theta");
+
+    var flatFloor = $.EbikeDataField.gaugePlan(480, 120, 20);
+    Test.assertEqualMessage(0.45, flatFloor[:flat], "flattening floors at 0.45");
+    Test.assertEqualMessage(1, flatFloor[:tier], "short side 120 = medium tier");
+
+    var tiny = $.EbikeDataField.gaugePlan(80, 80, 20);
+    Test.assertEqualMessage(0, tiny[:tier], "minuscule field is the small tier");
+    Test.assertEqualMessage(6, tiny[:pen], "pen floors at 6: the arc is never dropped");
+    Test.assertEqualMessage(0.28, tiny[:gaugeShare], "small tier gauge share");
+
+    var tall = $.EbikeDataField.gaugePlan(240, 480, 20);
+    Test.assertEqualMessage(1.0, tall[:flat], "tall field keeps a circle, never stretches vertically");
+    return true;
 }
 
 class EbikeField extends Application.AppBase {

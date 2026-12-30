@@ -78,7 +78,6 @@ import Toybox.Test;
 
 // Champs non exercés par le pont : « non disponible » selon les tables.
 (:antx) const TEMP_UNKNOWN = 0x00;
-(:antx) const TRAVEL_NONE = 0x00;
 (:antx) const SYSTEM_NONE = 0x00;
 (:antx) const GEAR_NONE = 0x00;
 (:antx) const ERROR_NONE = 0x00;
